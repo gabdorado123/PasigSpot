@@ -1,0 +1,395 @@
+import { useState, useEffect } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import {
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  ArrowLeft,
+  CheckCircle2,
+} from 'lucide-react';
+import PasigCityscapeBanner from '../components/PasigCityscapeBanner';
+
+function AuthBrandLogo() {
+  const [imgSrc, setImgSrc] = useState('/PasigSpot app logo.png');
+  const [useFallbackSvg, setUseFallbackSvg] = useState(false);
+
+  const handleImgError = () => {
+    if (imgSrc === '/PasigSpot app logo.png') {
+      setImgSrc('/PasigSpot app logo.png'); // Fallback to the alternative PNG
+    } else {
+      setUseFallbackSvg(true);
+    }
+  };
+
+  if (!useFallbackSvg) {
+    return (
+      <img
+        src={"/PasigSpot app logo.png'"}
+        alt="/PasigSpot app logo.png'Spot"
+        onError={handleImgError}
+        className="h-16 w-auto object-contain mx-auto"
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-center leading-none select-none">
+      <svg viewBox="0 0 64 52" className="w-14 h-11" aria-hidden="true">
+        <circle cx="32" cy="25" r="21" fill="#38BDF8" />
+        <path d="M13 27 Q32 17 51 27 L51 35 L13 35 Z" fill="#4ADE80" />
+        <rect x="21" y="13" width="6" height="14" rx="1" fill="#FEF08A" />
+        <rect x="29" y="9" width="7" height="18" rx="1" fill="#1E3A8A" />
+        <rect x="38" y="15" width="6" height="12" rx="1" fill="#FFFFFF" />
+        <path
+          d="M12 31 Q32 39 52 31 Q46 45 32 45 Q18 45 12 31 Z"
+          fill="#0284C7"
+        />
+        <path d="M26 28 H38 V43 L32 39 L26 43 Z" fill="#FACC15" />
+      </svg>
+      <span className="text-base font-extrabold tracking-tight -mt-0.5">
+        <span className="text-[#0A2E52]">Pasig</span>
+        <span className="text-[#EAB308]">Spot</span>
+      </span>
+    </div>
+  );
+}
+
+function getInitials(name) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'GD';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+export default function LoginPage({ onAuthenticate }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [mode, setMode] = useState(
+    location.pathname === '/register' ? 'register' : 'signin'
+  ); // 'signin' | 'register' | 'admin' | 'forgot'
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [resetSent, setResetSent] = useState(false);
+
+  useEffect(() => {
+    setErrorMsg('');
+    setResetSent(false);
+    if (location.pathname === '/register') {
+      setMode('register');
+    } else if (location.pathname === '/login' && mode === 'register') {
+      setMode('signin');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
+
+  const handleTabSwitch = (nextMode) => {
+    setMode(nextMode);
+    setErrorMsg('');
+    setResetSent(false);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setErrorMsg('Please enter your email address.');
+      return;
+    }
+
+    if (mode === 'forgot') {
+      setResetSent(true);
+      return;
+    }
+
+    if (!password.trim() || password.trim().length < 4) {
+      setErrorMsg('Please enter a password (at least 4 characters).');
+      return;
+    }
+
+    if (mode === 'register' && !fullName.trim()) {
+      setErrorMsg('Please enter your full name to create an account.');
+      return;
+    }
+
+    const derivedName =
+      mode === 'admin'
+        ? 'Pasig Tourism Admin'
+        : mode === 'register'
+        ? fullName.trim()
+        : trimmedEmail.toLowerCase().includes('gabriel')
+        ? 'Gabriel Dorado'
+        : trimmedEmail
+            .split('@')[0]
+            .replace(/[._-]+/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase());
+
+    const userPayload = {
+      full_name: derivedName,
+      initials: getInitials(derivedName),
+      email: trimmedEmail,
+      role: mode === 'admin' ? 'Admin' : 'Visitor',
+    };
+
+    if (onAuthenticate) {
+      onAuthenticate(userPayload);
+    }
+
+    navigate('/explore', { replace: true });
+  };
+
+  const handleContinueAsGuest = () => {
+    navigate('/explore');
+  };
+
+  return (
+    <div className="relative min-h-screen w-full bg-gradient-to-b from-[#F4F9FE] via-[#EAF3FC] to-[#DCEBFA] flex flex-col items-center justify-center px-4 py-10 overflow-hidden">
+      {/* Decorative Soft Flowing Background Waves */}
+      <svg
+        viewBox="0 0 1440 900"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full pointer-events-none select-none z-0 opacity-70"
+      >
+        <path
+          d="M280,0 C190,260 440,560 220,900 L0,900 L0,0 Z"
+          fill="#FFFFFF"
+          opacity="0.45"
+        />
+        <path
+          d="M1120,0 C1020,300 1240,600 1050,900 L1440,900 L1440,0 Z"
+          fill="#FFFFFF"
+          opacity="0.45"
+        />
+      </svg>
+
+      {/* Bottom Pasig Cityscape & Cable-Stayed Bridge Artwork */}
+      <div className="fixed inset-x-0 bottom-0 z-0 pointer-events-none">
+        <PasigCityscapeBanner className="h-28 sm:h-36 lg:h-44 opacity-95" />
+      </div>
+
+      {/* Centered White Auth Card */}
+      <div className="relative z-10 w-full max-w-[440px] bg-white/95 backdrop-blur-xs rounded-2xl border border-slate-200/80 shadow-xl px-7 sm:px-9 py-8 sm:py-9">
+        {/* Top Logo & Header */}
+        <div className="text-center mb-6">
+          <Link to="/" className="inline-block mb-3">
+            <AuthBrandLogo />
+          </Link>
+
+          <h1 className="text-2xl font-bold text-[#0A2E52] tracking-tight">
+            {mode === 'register'
+              ? 'Create Your Account'
+              : mode === 'admin'
+              ? 'Tourism Administrator'
+              : mode === 'forgot'
+              ? 'Reset Password'
+              : 'Welcome Back!'}
+          </h1>
+
+          <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed max-w-xs mx-auto">
+            {mode === 'register'
+              ? 'Join PasigSpot to save favorite destinations and plan your daily commute.'
+              : mode === 'admin'
+              ? 'Sign in with your Pasig City Tourism Office credentials.'
+              : mode === 'forgot'
+              ? 'Enter your email address and we will send a recovery link.'
+              : 'Sign in to save your favorite Pasig tourist spots and build your trip shortlist.'}
+          </p>
+        </div>
+
+        {/* Segmented Sign In / Create Account Tabs */}
+        {(mode === 'signin' || mode === 'register') && (
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-slate-200/70 mb-6">
+            <button
+              type="button"
+              onClick={() => handleTabSwitch('signin')}
+              className={`py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer ${
+                mode === 'signin'
+                  ? 'bg-white text-[#0A2E52] font-semibold shadow-2xs'
+                  : 'text-slate-500 hover:text-[#0A2E52] font-medium'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTabSwitch('register')}
+              className={`py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer ${
+                mode === 'register'
+                  ? 'bg-white text-[#0A2E52] font-semibold shadow-2xs'
+                  : 'text-slate-500 hover:text-[#0A2E52] font-medium'
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+        )}
+
+        {/* Error / Success Feedback */}
+        {errorMsg && (
+          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-600">
+            {errorMsg}
+          </div>
+        )}
+
+        {resetSent && (
+          <div className="mb-4 px-3.5 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-700 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>Password reset instructions sent to {email}.</span>
+          </div>
+        )}
+
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {mode === 'register' && (
+            <div>
+              <label
+                htmlFor="auth-fullname"
+                className="block text-xs font-bold text-[#0A2E52] mb-1.5"
+              >
+                Full Name
+              </label>
+              <input
+                id="auth-fullname"
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="e.g., Gabriel Dorado"
+                className="w-full px-3.5 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10"
+              />
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="auth-email"
+              className="block text-xs font-bold text-[#0A2E52] mb-1.5"
+            >
+              Email Address
+            </label>
+            <input
+              id="auth-email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={
+                mode === 'admin'
+                  ? 'admin@pasigcity.gov.ph'
+                  : 'Enter your email address'
+              }
+              className="w-full px-3.5 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10"
+            />
+          </div>
+
+          {mode !== 'forgot' && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="auth-password"
+                  className="text-xs font-bold text-[#0A2E52]"
+                >
+                  Password
+                </label>
+                {mode === 'signin' && (
+                  <button
+                    type="button"
+                    onClick={() => handleTabSwitch('forgot')}
+                    className="text-xs font-semibold text-[#1D5B96] hover:text-[#0A2E52] hover:underline cursor-pointer"
+                  >
+                    Forgot Password?
+                  </button>
+                )}
+              </div>
+
+              <div className="relative flex items-center">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full pl-3.5 pr-10 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 text-slate-400 hover:text-[#0A2E52] cursor-pointer"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="w-full py-3 px-4 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer mt-1"
+          >
+            {mode === 'register'
+              ? 'Create Account'
+              : mode === 'admin'
+              ? 'Sign In as Administrator'
+              : mode === 'forgot'
+              ? 'Send Reset Link'
+              : 'Sign In'}
+          </button>
+        </form>
+
+        {/* Back to Sign In when in Forgot or Admin mode */}
+        {(mode === 'forgot' || mode === 'admin') && (
+          <div className="mt-5 text-center">
+            <button
+              type="button"
+              onClick={() => handleTabSwitch('signin')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A2E52] hover:underline cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Visitor Sign In
+            </button>
+          </div>
+        )}
+
+        {/* Tourism Administrator Section */}
+        {mode !== 'admin' && mode !== 'forgot' && (
+          <div className="mt-6 pt-5 border-t border-slate-100 text-center">
+            <p className="text-xs font-bold text-[#0A2E52]">
+              Tourism Administrator?
+            </p>
+            <p className="text-[11px] text-slate-400 mt-0.5 mb-3">
+              Access the PasigSpot management dashboard.
+            </p>
+            <button
+              type="button"
+              onClick={() => handleTabSwitch('admin')}
+              className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-[#0A2E52] border border-slate-300 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4 text-[#0A2E52]" />
+              <span>Admin Login</span>
+            </button>
+          </div>
+        )}
+
+        {/* Continue as Guest */}
+        <div className="mt-5 text-center">
+          <button
+            type="button"
+            onClick={handleContinueAsGuest}
+            className="text-xs sm:text-sm font-semibold text-[#0A2E52] hover:underline cursor-pointer"
+          >
+            Continue as Guest
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
