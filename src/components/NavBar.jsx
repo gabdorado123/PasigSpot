@@ -450,69 +450,189 @@ export default function Navbar({
         </div>
       )}
 
-      {/* ==================== MODAL 3: HELP CENTER ==================== */}
+      {/* ==================== MODAL 3: HELP GUIDE (VISITOR & ADMIN) ==================== */}
       {activeModal === 'help' && (
         <div
           onClick={() => setActiveModal(null)}
-          className="fixed inset-0 z-50 bg-slate-900/50 overflow-y-auto flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="help-modal-title"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[1px] overflow-y-auto flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[500px] bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 my-auto"
+            className="w-full max-w-[460px] bg-white rounded-2xl shadow-2xl border border-slate-200/80 p-6 sm:p-7 my-auto"
           >
-            <div className="flex items-start justify-between gap-4 mb-5">
-              <div>
-                <h2 className="text-xl font-bold text-[#0A2E52]">
-                  Help Center
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  Find spots, plan your trip, and keep favorite spots together.
-                </p>
-              </div>
+            <div className="flex items-start justify-between gap-4">
+              <h2
+                id="help-modal-title"
+                className="text-[21px] sm:text-[22px] font-bold text-[#0A2E52] tracking-tight leading-snug"
+              >
+                {user?.role === 'Admin'
+                  ? 'PasigSpot admin guide'
+                  : 'How to use PasigSpot'}
+              </h2>
               <button
                 type="button"
                 onClick={() => setActiveModal(null)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                aria-label="Close help guide"
+                className="w-8 h-8 rounded-lg text-[#0A2E52]/70 hover:text-[#0A2E52] hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0 -mr-1 -mt-0.5"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-3">
-              <div className="border border-slate-200 rounded-xl p-4">
-                <h3 className="text-sm font-bold text-[#0A2E52] mb-1">
-                  Find destinations
-                </h3>
-                <p className="text-xs text-slate-500 mb-3">
-                  Browse by directory, search, and category. Filter to open
-                  spots when needed.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => handleHelpNavigate('/explore')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-[#0A2E52] cursor-pointer"
-                >
-                  Explore spots <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+            <p className="text-[13px] text-slate-500 leading-relaxed mt-2 mb-5">
+              {user?.role === 'Admin'
+                ? 'New administrator? Follow these steps to keep the directory and commuter information up to date.'
+                : 'New here? Follow these 3 steps to discover, plan, and save your next Pasig visit.'}
+            </p>
 
-              <div className="border border-slate-200 rounded-xl p-4">
-                <h3 className="text-sm font-bold text-[#0A2E52] mb-1">
-                  Manage your shortlist
-                </h3>
-                <p className="text-xs text-slate-500 mb-3">
-                  Use the bookmark icon to save a spot and revisit My Saved
-                  Spots anytime.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => handleHelpNavigate('/saved')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-[#0A2E52] cursor-pointer"
-                >
-                  My Saved Spots <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+            {user?.role === 'Admin' ? (
+              <div className="space-y-3.5">
+                <div className="bg-[#F4F7FA] rounded-xl p-4 sm:p-5">
+                  <h3 className="text-[14.5px] font-bold text-[#0A2E52] mb-1.5">
+                    1. Add a tourist spot
+                  </h3>
+                  <p className="text-[13px] text-slate-500 leading-[1.55] mb-3.5">
+                    Select Add New Spot. Enter the name, barangay, category,
+                    entrance fee, operating hours, description, status, and
+                    commute information. If you use AI auto-fill, review the
+                    suggested details before saving the listing.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {}}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-[13px] font-semibold text-[#0A2E52] inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <span>Add a new spot</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="bg-[#F4F7FA] rounded-xl p-4 sm:p-5">
+                  <h3 className="text-[14.5px] font-bold text-[#0A2E52] mb-1.5">
+                    2. Update or remove a listing
+                  </h3>
+                  <p className="text-[13px] text-slate-500 leading-[1.55] mb-3.5">
+                    In the dashboard, find a destination and select Edit. Update
+                    its details, fees, or hours, and set its status to Open or
+                    Temporarily Closed as needed. Save your changes. For
+                    outdated entries, select Delete and review the confirmation
+                    before proceeding.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {}}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-[13px] font-semibold text-[#0A2E52] inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <span>Open dashboard</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="bg-[#F4F7FA] rounded-xl p-4 sm:p-5">
+                  <h3 className="text-[14.5px] font-bold text-[#0A2E52] mb-1.5">
+                    3. Publish a commuter advisory
+                  </h3>
+                  <p className="text-[13px] text-slate-500 leading-[1.55] mb-3.5">
+                    Open Manage public updates from the dashboard. Prepare the
+                    ferry or traffic advisory and review the summarized message
+                    for accuracy before publishing it to the public commuter
+                    banner.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {}}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-[13px] font-semibold text-[#0A2E52] inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <span>Manage public updates</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="space-y-3.5">
+                <div className="bg-[#F4F7FA] rounded-xl p-4 sm:p-5">
+                  <h3 className="text-[14.5px] font-bold text-[#0A2E52] mb-1.5">
+                    1. Find a place to visit
+                  </h3>
+                  <p className="text-[13px] text-slate-500 leading-[1.55] mb-3.5">
+                    Open Explore Spots. Search by name, keyword, or barangay,
+                    then filter by category and entrance fee. Use
+                    Ferry-accessible to narrow your options. Select View Details
+                    to check the location, hours, fees, and open or closed
+                    status.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleHelpNavigate('/explore')}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-[13px] font-semibold text-[#0A2E52] inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <span>Go to Explore Spots</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="bg-[#F4F7FA] rounded-xl p-4 sm:p-5">
+                  <h3 className="text-[14.5px] font-bold text-[#0A2E52] mb-1.5">
+                    2. Plan your commute
+                  </h3>
+                  <p className="text-[13px] text-slate-500 leading-[1.55] mb-3.5">
+                    In a spot&apos;s details, read the Sakay &amp; Ferry Guide.
+                    Under Ask AI Sakay Guide, enter your starting point (e.g.,
+                    MRT Shaw Crossing) and select Get AI Route for a 3-step
+                    guide and estimated fare. Check the commuter advisory before
+                    leaving.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (cleanPath.startsWith('/spots/')) {
+                        setActiveModal(null);
+                        const el = document.getElementById('commute-guide');
+                        if (el) {
+                          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }
+                      } else {
+                        handleHelpNavigate('/spots/1#commute-guide');
+                      }
+                    }}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-[13px] font-semibold text-[#0A2E52] inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <span>Open commute guide</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="bg-[#F4F7FA] rounded-xl p-4 sm:p-5">
+                  <h3 className="text-[14.5px] font-bold text-[#0A2E52] mb-1.5">
+                    3. Save and manage your favorites
+                  </h3>
+                  <p className="text-[13px] text-slate-500 leading-[1.55] mb-3.5">
+                    Log in or create an account, then select Save Spot or the
+                    bookmark icon. The button changes to Saved; each spot can be
+                    saved only once. Open My Saved Spots to review your list and
+                    estimated entrance costs. To remove a spot, select Remove
+                    and confirm.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleHelpNavigate('/saved')}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-[13px] font-semibold text-[#0A2E52] inline-flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                  >
+                    <span>Open My Saved Spots</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <p className="text-[12.5px] text-slate-500 leading-relaxed mt-5">
+              {user?.role === 'Admin'
+                ? 'Before you publish: Verify destination details and commuter advisories. Always review AI-generated information.'
+                : 'Good to know: You can browse spots and generate routes as a guest. Sign in only when you want to save a spot.'}
+            </p>
           </div>
         </div>
       )}
