@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   Bookmark,
@@ -49,6 +49,7 @@ export default function SpotDetailsPage({ savedIds, onToggleSave }) {
 }
 
   const { id } = useParams();
+  const { hash } = useLocation();
   const spot = PASIG_SPOTS.find((item) => item.spot_id === Number(id));
 
   const gallery =
@@ -60,11 +61,18 @@ export default function SpotDetailsPage({ savedIds, onToggleSave }) {
 
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
 
-  // Scroll to top and reset gallery when switching spots
+  // Scroll to commute guide or top and reset gallery when switching spots
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
     setActivePhotoIdx(0);
-  }, [id]);
+    if (hash === '#commute-guide') {
+      const el = document.getElementById('commute-guide');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [id, hash]);
 
   if (!spot) {
     return (
@@ -334,7 +342,7 @@ export default function SpotDetailsPage({ savedIds, onToggleSave }) {
             </div>
 
 {/* Verified Paano Pumunta Card */}
-            <div className="bg-white rounded-xl border border-slate-200/90 p-6">
+            <div id="commute-guide" className="bg-white rounded-xl border border-slate-200/90 p-6 scroll-mt-24">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h2 className="text-lg font-bold text-[#0A2E52]">
                   Paano Pumunta (Sakay &amp; Ferry Guide)
