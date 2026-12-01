@@ -10,7 +10,12 @@ import {
 } from 'lucide-react';
 import SpotImage from '../components/SpotImage';
 import ConfirmModal from '../components/ConfirmModal';
-import { usePasigSpots } from '../data/pasigSpotsStore';
+import {
+  SpotCardSkeleton,
+  SkeletonBlock,
+  SlowConnectionNotice,
+} from '../components/LoadingPrimitives';
+import { usePasigSpotsQuery } from '../data/pasigSpotsStore';
 
 function PasigCityscapeBanner() {
   const [imgFailed, setImgFailed] = useState(false);
@@ -245,7 +250,7 @@ export default function SavedSpotsPage({
   onClearAll,
 }) {
   const [showClearModal, setShowClearModal] = useState(false);
-  const spots = usePasigSpots();
+  const { spots, isLoading, isSlowConnection, reload } = usePasigSpotsQuery();
 
   const savedSpots = spots.filter((spot) => savedIds.includes(spot.spot_id));
 
@@ -257,6 +262,8 @@ export default function SavedSpotsPage({
     (sum, spot) => sum + Number(spot.entrance_fee || 0),
     0
   );
+
+  const skeletonCount = Math.min(Math.max(savedIds.length, 1), 3);
 
   return (
     <div className="min-h-screen w-full bg-[#F8FAFC] pb-16">
@@ -286,9 +293,13 @@ export default function SavedSpotsPage({
                   <p className="text-xs font-medium text-slate-400">
                     Saved Destinations
                   </p>
-                  <p className="text-2xl font-bold text-[#0A2E52] leading-tight mt-0.5">
-                    {savedSpots.length}
-                  </p>
+                  {isLoading ? (
+                    <SkeletonBlock className="h-7 w-10 mt-1" />
+                  ) : (
+                    <p className="text-2xl font-bold text-[#0A2E52] leading-tight mt-0.5">
+                      {savedSpots.length}
+                    </p>
+                  )}
                   <p className="text-[11px] text-slate-400 mt-0.5">
                     Places on your list
                   </p>
@@ -304,9 +315,13 @@ export default function SavedSpotsPage({
                   <p className="text-xs font-medium text-slate-400">
                     Ferry-Accessible
                   </p>
-                  <p className="text-2xl font-bold text-[#0A2E52] leading-tight mt-0.5">
-                    {openFerryCount}
-                  </p>
+                  {isLoading ? (
+                    <SkeletonBlock className="h-7 w-10 mt-1" />
+                  ) : (
+                    <p className="text-2xl font-bold text-[#0A2E52] leading-tight mt-0.5">
+                      {openFerryCount}
+                    </p>
+                  )}
                   <p className="text-[11px] text-slate-400 mt-0.5">
                     Open destinations
                   </p>
@@ -322,16 +337,20 @@ export default function SavedSpotsPage({
                   <p className="text-xs font-medium text-slate-400">
                     Est. Total Entrance Fees
                   </p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <p className="text-2xl font-bold text-[#0A2E52] leading-tight">
-                      ₱{totalEntranceFees.toFixed(2)}
-                    </p>
-                    {savedSpots.length > 0 && totalEntranceFees === 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#EEF4F9] text-[10px] font-semibold text-[#2B6CB0] whitespace-nowrap">
-                        All Free
-                      </span>
-                    )}
-                  </div>
+                  {isLoading ? (
+                    <SkeletonBlock className="h-7 w-20 mt-1" />
+                  ) : (
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <p className="text-2xl font-bold text-[#0A2E52] leading-tight">
+                        ₱{totalEntranceFees.toFixed(2)}
+                      </p>
+                      {savedSpots.length > 0 && totalEntranceFees === 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#EEF4F9] text-[10px] font-semibold text-[#2B6CB0] whitespace-nowrap">
+                          All Free
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -346,7 +365,19 @@ export default function SavedSpotsPage({
 
       {/* Main Shortlist Body */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-8 sm:pt-10">
-        {savedSpots.length > 0 ? (
+        {isSlowConnection && <SlowConnectionNotice onRetry={reload} />}
+
+        {isLoading && savedIds.length > 0 ? (
+          <div
+            aria-busy="true"
+            aria-label="Loading saved spots"
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7 items-start"
+          >
+            {Array.from({ length: skeletonCount }).map((_, idx) => (
+              <SpotCardSkeleton key={idx} />
+            ))}
+          </div>
+        ) : savedSpots.length > 0 ? (
           <>
             {/* Right-Aligned Action Links Above Grid */}
             <div className="flex flex-wrap items-center justify-end gap-4 mb-5">

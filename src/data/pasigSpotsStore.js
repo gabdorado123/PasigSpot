@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { PASIG_SPOTS } from './pasigSpots';
 
 const SPOTS_STORAGE_KEY = 'pasigspot_spots_v1';
 const ADVISORY_STORAGE_KEY = 'pasigspot_ferry_advisory';
 const REPORTS_STORAGE_KEY = 'pasigspot_reports_v1';
+const NETWORK_DELAY_KEY = 'pasigspot_network_delay';
 
 const SPOTS_EVENT = 'pasigspot:spots-updated';
 const ADVISORY_EVENT = 'pasigspot:advisory-updated';
@@ -24,7 +25,8 @@ const SEEDED_REPORTS = [
     spotId: 1,
     spotName: 'Rainforest Adventure Experience (RAVE)',
     category: 'Operating Hours / Schedule',
-    suggestedCorrection: 'Boating lagoon closes 30 minutes earlier at 4:30 PM on weekdays.',
+    suggestedCorrection:
+      'Boating lagoon closes 30 minutes earlier at 4:30 PM on weekdays.',
     details:
       'Visited last Tuesday afternoon and staff mentioned the lagoon ticket booth stops issuing boat passes by 4:30 PM.',
     reporterName: 'Clarissa D.',
@@ -32,6 +34,22 @@ const SEEDED_REPORTS = [
     resolvedAt: '',
   },
 ];
+
+/**
+ * Returns optional simulated network latency (ms) for testing weak-signal UX.
+ * Default is a brief 220ms hydration window so skeleton states register cleanly without feeling sluggish.
+ */
+export function getConfiguredNetworkDelay() {
+  try {
+    const custom = Number(localStorage.getItem(NETWORK_DELAY_KEY));
+    if (!Number.isNaN(custom) && custom >= 0) {
+      return custom;
+    }
+  } catch {
+    // Ignore storage access issues
+  }
+  return 220;
+}
 
 function normalizeSpot(raw) {
   const fee =
@@ -291,6 +309,9 @@ export function deleteReport(reportId) {
   return filtered;
 }
 
+/**
+ * Backward-compatible hook returning the spots array directly.
+ */
 export function usePasigSpots() {
   const [spots, setSpots] = useState(() => getSpots());
 
@@ -305,6 +326,57 @@ export function usePasigSpots() {
   }, []);
 
   return spots;
+}
+
+/**
+ * Rich query hook with skeleton loading & weak-signal detection states.
+ */
+export function usePasigSpotsQuery() {
+  const [spots, setSpots] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSlowConnection, setIsSlowConnection] = useState(false);
+
+  const loadSpots = useCallback(() => {
+    setIsLoading(true);
+    setIsSlowConnection(false);
+
+    const delay = getConfiguredNetworkDelay();
+    const slowTimer = setTimeout(() => {
+      setIsSlowConnection(true);
+    }, 1800);
+
+    const loadTimer = setTimeout(() => {
+      clearTimeout(slowTimer);
+      setSpots(getSpots());
+      setIsLoading(false);
+      setIsSlowConnection(false);
+    }, delay);
+
+    return () => {
+      clearTimeout(slowTimer);
+      clearTimeout(loadTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    const cleanup = loadSpots();
+
+    const sync = () => {
+      setSpots(getSpots());
+      setIsLoading(false);
+      setIsSlowConnection(false);
+    };
+
+    window.addEventListener(SPOTS_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      cleanup();
+      window.removeEventListener(SPOTS_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, [loadSpots]);
+
+  return { spots, isLoading, isSlowConnection, reload: loadSpots };
 }
 
 export function useFerryAdvisory() {

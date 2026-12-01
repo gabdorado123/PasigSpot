@@ -21,8 +21,10 @@ import {
   deleteSpotReview,
   getSpotRatingSummary,
 } from '../data/pasigReviewsData';
+import { getConfiguredNetworkDelay } from '../data/pasigSpotsStore';
 import ConfirmModal from './ConfirmModal';
 import ReportModal from './ReportModal';
+import { Spinner } from './LoadingPrimitives';
 import { useToast } from '../context/useToast';
 
 const COMMUTE_MODES = [
@@ -128,6 +130,7 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
   const [draftMedia, setDraftMedia] = useState([]);
   const [uploadError, setUploadError] = useState('');
   const [isProcessingMedia, setIsProcessingMedia] = useState(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [submittedNotice, setSubmittedNotice] = useState(false);
 
   // Edit Review Modal state
@@ -139,6 +142,7 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
   const [editMedia, setEditMedia] = useState([]);
   const [editUploadError, setEditUploadError] = useState('');
   const [isProcessingEditMedia, setIsProcessingEditMedia] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   // Report Review Modal state
   const [reviewToReport, setReviewToReport] = useState(null);
@@ -168,8 +172,10 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
     setShowForm(false);
     setDraftMedia([]);
     setUploadError('');
+    setIsSubmittingReview(false);
     setSubmittedNotice(false);
     setEditingReview(null);
+    setIsSavingEdit(false);
     setReviewToReport(null);
     setReviewToDelete(null);
     setShowDiscardDraftModal(false);
@@ -181,13 +187,13 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         if (lightbox) setLightbox(null);
-        else if (editingReview) handleCloseEditModal();
+        else if (editingReview && !isSavingEdit) handleCloseEditModal();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingReview, editMedia, lightbox]);
+  }, [editingReview, editMedia, lightbox, isSavingEdit]);
 
   const summary = useMemo(
     () =>
@@ -238,6 +244,7 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
   };
 
   const handleToggleForm = () => {
+    if (isSubmittingReview) return;
     const hasUnsavedDraft =
       showForm && (draftComment.trim().length > 0 || draftMedia.length > 0);
 
@@ -360,37 +367,45 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
 
   const handleSubmitReview = (e) => {
     e.preventDefault();
-    const authorName = (user?.full_name || draftName).trim() || 'Pasig Visitor';
-    const parts = authorName.split(/\s+/).filter(Boolean);
-    const initials =
-      parts.length >= 2
-        ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-        : authorName.slice(0, 2).toUpperCase();
+    if (isSubmittingReview || isProcessingMedia) return;
 
-    const newReview = {
-      id: `user-${Date.now()}`,
-      userId: currentUserId,
-      author: authorName,
-      initials,
-      rating: draftRating,
-      date: formatNow(),
-      commuteMode: draftCommute,
-      comment: draftComment.trim(),
-      helpfulCount: 0,
-      media: draftMedia,
-    };
+    setIsSubmittingReview(true);
+    const submitDelay = Math.max(400, Math.min(getConfiguredNetworkDelay(), 2200));
 
-    const updated = addSpotReview(spot.spot_id, newReview);
-    setReviews(updated);
-    onReviewsChange?.(updated);
-    setDraftComment('');
-    setDraftMedia([]);
-    setUploadError('');
-    setDraftRating(5);
-    setShowForm(false);
-    setActiveFilter('all');
-    setSubmittedNotice(true);
-    setTimeout(() => setSubmittedNotice(false), 3500);
+    setTimeout(() => {
+      const authorName = (user?.full_name || draftName).trim() || 'Pasig Visitor';
+      const parts = authorName.split(/\s+/).filter(Boolean);
+      const initials =
+        parts.length >= 2
+          ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+          : authorName.slice(0, 2).toUpperCase();
+
+      const newReview = {
+        id: `user-${Date.now()}`,
+        userId: currentUserId,
+        author: authorName,
+        initials,
+        rating: draftRating,
+        date: formatNow(),
+        commuteMode: draftCommute,
+        comment: draftComment.trim(),
+        helpfulCount: 0,
+        media: draftMedia,
+      };
+
+      const updated = addSpotReview(spot.spot_id, newReview);
+      setReviews(updated);
+      onReviewsChange?.(updated);
+      setDraftComment('');
+      setDraftMedia([]);
+      setUploadError('');
+      setDraftRating(5);
+      setIsSubmittingReview(false);
+      setShowForm(false);
+      setActiveFilter('all');
+      setSubmittedNotice(true);
+      setTimeout(() => setSubmittedNotice(false), 3500);
+    }, submitDelay);
   };
 
   /* ==================== EDIT REVIEW HANDLERS ==================== */
@@ -403,9 +418,11 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
     setEditComment(review.comment || '');
     setEditMedia(Array.isArray(review.media) ? [...review.media] : []);
     setEditUploadError('');
+    setIsSavingEdit(false);
   };
 
   const handleCloseEditModal = () => {
+    if (isSavingEdit) return;
     if (editingReview) {
       const originalUrls = new Set(
         (editingReview.media || []).map((item) => item.url)
@@ -459,25 +476,31 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
 
   const handleSaveEditedReview = (e) => {
     e.preventDefault();
-    if (!editingReview) return;
+    if (!editingReview || isSavingEdit || isProcessingEditMedia) return;
 
-    const updated = updateSpotReview(spot.spot_id, editingReview.id, {
-      rating: editRating,
-      commuteMode: editCommute,
-      comment: editComment,
-      media: editMedia,
-    });
+    setIsSavingEdit(true);
+    const saveDelay = Math.max(400, Math.min(getConfiguredNetworkDelay(), 2200));
 
-    setReviews(updated);
-    onReviewsChange?.(updated);
-    setEditingReview(null);
-    setEditUploadError('');
+    setTimeout(() => {
+      const updated = updateSpotReview(spot.spot_id, editingReview.id, {
+        rating: editRating,
+        commuteMode: editCommute,
+        comment: editComment,
+        media: editMedia,
+      });
 
-    showToast({
-      type: 'success',
-      title: 'Review updated',
-      message: 'Your rating, commute mode, and attachments have been saved.',
-    });
+      setReviews(updated);
+      onReviewsChange?.(updated);
+      setIsSavingEdit(false);
+      setEditingReview(null);
+      setEditUploadError('');
+
+      showToast({
+        type: 'success',
+        title: 'Review updated',
+        message: 'Your rating, commute mode, and attachments have been saved.',
+      });
+    }, saveDelay);
   };
 
   const withMediaCount = reviews.filter(
@@ -549,7 +572,8 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
         <button
           type="button"
           onClick={handleToggleForm}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+          disabled={isSubmittingReview}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
         >
           <MessageSquarePlus className="w-4 h-4" />
           {showForm ? 'Cancel Review' : 'Write a Review'}
@@ -616,11 +640,12 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
                     <button
                       key={star}
                       type="button"
+                      disabled={isSubmittingReview}
                       onMouseEnter={() => setHoverRating(star)}
                       onMouseLeave={() => setHoverRating(0)}
                       onClick={() => setDraftRating(star)}
                       aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
-                      className="p-0.5 cursor-pointer transition-transform hover:scale-110"
+                      className="p-0.5 cursor-pointer transition-transform hover:scale-110 disabled:opacity-60"
                     >
                       <Star
                         className={`w-6 h-6 ${
@@ -647,9 +672,10 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
               </label>
               <select
                 id="review-commute-mode"
+                disabled={isSubmittingReview}
                 value={draftCommute}
                 onChange={(e) => setDraftCommute(e.target.value)}
-                className="w-full sm:w-52 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-[#0A2E52]"
+                className="w-full sm:w-52 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-[#0A2E52] disabled:opacity-60"
               >
                 {COMMUTE_MODES.map((m) => (
                   <option key={m} value={m}>
@@ -671,10 +697,11 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
               <input
                 id="review-author"
                 type="text"
+                disabled={isSubmittingReview}
                 value={draftName}
                 onChange={(e) => setDraftName(e.target.value)}
                 placeholder="e.g., Juan Dela Cruz"
-                className="w-full sm:max-w-xs bg-white border border-slate-300 rounded-lg px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#0A2E52]"
+                className="w-full sm:max-w-xs bg-white border border-slate-300 rounded-lg px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] disabled:opacity-60"
               />
             </div>
           )}
@@ -689,10 +716,11 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
             <textarea
               id="review-comment"
               rows={3}
+              disabled={isSubmittingReview}
               value={draftComment}
               onChange={(e) => setDraftComment(e.target.value)}
               placeholder="How was the spot? Any helpful tips for commuters or families?"
-              className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#0A2E52]"
+              className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] disabled:opacity-60"
             />
           </div>
 
@@ -755,9 +783,10 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
 
                   <button
                     type="button"
+                    disabled={isSubmittingReview}
                     onClick={() => removeDraftMedia(item.id)}
                     aria-label={`Remove ${item.name}`}
-                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -768,21 +797,29 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
                 <>
                   <button
                     type="button"
-                    disabled={isProcessingMedia}
+                    disabled={isProcessingMedia || isSubmittingReview}
                     onClick={() => imageInputRef.current?.click()}
                     className="w-20 h-20 rounded-xl border-2 border-dashed border-[#0A2E52]/35 bg-white hover:bg-[#F8FAFC] hover:border-[#0A2E52] text-[#0A2E52] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    <Camera className="w-5 h-5 text-[#1D5B96]" />
+                    {isProcessingMedia ? (
+                      <Spinner size="sm" variant="blue" label="Preparing photo" />
+                    ) : (
+                      <Camera className="w-5 h-5 text-[#1D5B96]" />
+                    )}
                     <span className="text-[11px] font-semibold">Add Photo</span>
                   </button>
 
                   <button
                     type="button"
-                    disabled={isProcessingMedia}
+                    disabled={isProcessingMedia || isSubmittingReview}
                     onClick={() => videoInputRef.current?.click()}
                     className="w-20 h-20 rounded-xl border-2 border-dashed border-[#0A2E52]/35 bg-white hover:bg-[#F8FAFC] hover:border-[#0A2E52] text-[#0A2E52] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    <Video className="w-5 h-5 text-[#1D5B96]" />
+                    {isProcessingMedia ? (
+                      <Spinner size="sm" variant="blue" label="Preparing video" />
+                    ) : (
+                      <Video className="w-5 h-5 text-[#1D5B96]" />
+                    )}
                     <span className="text-[11px] font-semibold">Add Video</span>
                   </button>
                 </>
@@ -790,8 +827,13 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
             </div>
 
             {isProcessingMedia && (
-              <p className="text-xs text-[#1D5B96] font-medium mt-2">
-                Preparing media attachment...
+              <p
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-2 text-xs text-[#1D5B96] font-medium mt-2.5"
+              >
+                <Spinner size="xs" variant="blue" label="Processing media" />
+                <span>Compressing &amp; preparing media attachment...</span>
               </p>
             )}
 
@@ -803,11 +845,21 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
           <div className="flex justify-end pt-1">
             <button
               type="submit"
-              disabled={isProcessingMedia}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              disabled={isProcessingMedia || isSubmittingReview}
+              aria-busy={isSubmittingReview}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Send className="w-3.5 h-3.5" />
-              Post Review
+              {isSubmittingReview ? (
+                <>
+                  <Spinner size="xs" variant="white" label="Posting review" />
+                  <span>Posting review...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Post Review</span>
+                </>
+              )}
             </button>
           </div>
         </form>
@@ -995,9 +1047,10 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
               </div>
               <button
                 type="button"
+                disabled={isSavingEdit}
                 onClick={handleCloseEditModal}
                 aria-label="Close edit review modal"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1020,11 +1073,12 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
                         <button
                           key={star}
                           type="button"
+                          disabled={isSavingEdit}
                           onMouseEnter={() => setEditHoverRating(star)}
                           onMouseLeave={() => setEditHoverRating(0)}
                           onClick={() => setEditRating(star)}
                           aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
-                          className="p-0.5 cursor-pointer transition-transform hover:scale-110"
+                          className="p-0.5 cursor-pointer transition-transform hover:scale-110 disabled:opacity-60"
                         >
                           <Star
                             className={`w-6 h-6 ${
@@ -1051,9 +1105,10 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
                   </label>
                   <select
                     id="edit-review-commute"
+                    disabled={isSavingEdit}
                     value={editCommute}
                     onChange={(e) => setEditCommute(e.target.value)}
-                    className="w-full sm:w-52 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-[#0A2E52]"
+                    className="w-full sm:w-52 bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-[#0A2E52] disabled:opacity-60"
                   >
                     {editCommuteOptions.map((m) => (
                       <option key={m} value={m}>
@@ -1074,10 +1129,11 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
                 <textarea
                   id="edit-review-comment"
                   rows={3}
+                  disabled={isSavingEdit}
                   value={editComment}
                   onChange={(e) => setEditComment(e.target.value)}
                   placeholder="Share your experience or commute tips..."
-                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#0A2E52]"
+                  className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] disabled:opacity-60"
                 />
               </div>
 
@@ -1140,9 +1196,10 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
 
                       <button
                         type="button"
+                        disabled={isSavingEdit}
                         onClick={() => removeEditMedia(item.id)}
                         aria-label={`Remove ${item.name}`}
-                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer"
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 hover:bg-red-600 text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -1153,21 +1210,29 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
                     <>
                       <button
                         type="button"
-                        disabled={isProcessingEditMedia}
+                        disabled={isProcessingEditMedia || isSavingEdit}
                         onClick={() => editImageInputRef.current?.click()}
                         className="w-20 h-20 rounded-xl border-2 border-dashed border-[#0A2E52]/35 bg-white hover:bg-[#F8FAFC] hover:border-[#0A2E52] text-[#0A2E52] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        <Camera className="w-5 h-5 text-[#1D5B96]" />
+                        {isProcessingEditMedia ? (
+                          <Spinner size="sm" variant="blue" label="Preparing photo" />
+                        ) : (
+                          <Camera className="w-5 h-5 text-[#1D5B96]" />
+                        )}
                         <span className="text-[11px] font-semibold">Add Photo</span>
                       </button>
 
                       <button
                         type="button"
-                        disabled={isProcessingEditMedia}
+                        disabled={isProcessingEditMedia || isSavingEdit}
                         onClick={() => editVideoInputRef.current?.click()}
                         className="w-20 h-20 rounded-xl border-2 border-dashed border-[#0A2E52]/35 bg-white hover:bg-[#F8FAFC] hover:border-[#0A2E52] text-[#0A2E52] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        <Video className="w-5 h-5 text-[#1D5B96]" />
+                        {isProcessingEditMedia ? (
+                          <Spinner size="sm" variant="blue" label="Preparing video" />
+                        ) : (
+                          <Video className="w-5 h-5 text-[#1D5B96]" />
+                        )}
                         <span className="text-[11px] font-semibold">Add Video</span>
                       </button>
                     </>
@@ -1175,8 +1240,13 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
                 </div>
 
                 {isProcessingEditMedia && (
-                  <p className="text-xs text-[#1D5B96] font-medium mt-2">
-                    Preparing media attachment...
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="inline-flex items-center gap-2 text-xs text-[#1D5B96] font-medium mt-2.5"
+                  >
+                    <Spinner size="xs" variant="blue" label="Processing media" />
+                    <span>Compressing &amp; preparing media attachment...</span>
                   </p>
                 )}
 
@@ -1190,17 +1260,22 @@ export default function TouristReviewsSection({ spot, user, onReviewsChange }) {
               <div className="pt-2 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
+                  disabled={isSavingEdit}
                   onClick={handleCloseEditModal}
-                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isProcessingEditMedia}
-                  className="px-5 py-2.5 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  disabled={isProcessingEditMedia || isSavingEdit}
+                  aria-busy={isSavingEdit}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Save Changes
+                  {isSavingEdit && (
+                    <Spinner size="xs" variant="white" label="Saving changes" />
+                  )}
+                  <span>{isSavingEdit ? 'Saving changes...' : 'Save Changes'}</span>
                 </button>
               </div>
             </form>

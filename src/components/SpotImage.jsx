@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Image as ImageIcon } from 'lucide-react';
 
 function buildThemedSvg(theme = 'park', label = '') {
   const palettes = {
@@ -40,26 +41,65 @@ export default function SpotImage({
   src,
   alt,
   theme = 'park',
+  priority = false,
   className = '',
 }) {
   const targetSrc = src || spot?.image_url || spot?.gallery?.[0]?.url || '';
   const targetAlt = alt || spot?.name || 'Pasig destination';
+
   const [useFallback, setUseFallback] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [isSlowImage, setIsSlowImage] = useState(false);
 
   useEffect(() => {
     setUseFallback(false);
+    setIsLoaded(false);
+    setIsSlowImage(false);
+
+    if (!targetSrc) return;
+    const slowTimer = setTimeout(() => {
+      setIsSlowImage(true);
+    }, 1200);
+
+    return () => clearTimeout(slowTimer);
   }, [targetSrc]);
 
   const fallbackSrc = buildThemedSvg(theme, targetAlt);
+  const resolvedSrc = useFallback || !targetSrc ? fallbackSrc : targetSrc;
 
   return (
-    <img
-      src={useFallback || !targetSrc ? fallbackSrc : targetSrc}
-      alt={targetAlt}
-      onError={() => {
-        if (!useFallback) setUseFallback(true);
-      }}
-      className={`block w-full h-full object-cover object-center ${className}`}
-    />
+    <div className="relative w-full h-full overflow-hidden bg-slate-100">
+      {/* Shimmer Skeleton Placeholder until Image Loads */}
+      {!isLoaded && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-slate-200/80 animate-pulse flex flex-col items-center justify-center gap-1.5 text-slate-400"
+        >
+          <ImageIcon className="w-5 h-5 opacity-60" />
+          {isSlowImage && (
+            <span className="text-[11px] font-medium text-slate-500 px-2.5 py-0.5 rounded-full bg-white/80">
+              Loading photo...
+            </span>
+          )}
+        </div>
+      )}
+
+      <img
+        src={resolvedSrc}
+        alt={targetAlt}
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        onLoad={() => setIsLoaded(true)}
+        onError={() => {
+          if (!useFallback) {
+            setUseFallback(true);
+          }
+          setIsLoaded(true);
+        }}
+        className={`block w-full h-full object-cover object-center transition-opacity duration-300 ${
+          isLoaded ? 'opacity-100' : 'opacity-0'
+        } ${className}`}
+      />
+    </div>
   );
 }

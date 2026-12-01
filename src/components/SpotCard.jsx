@@ -11,6 +11,8 @@ import {
 import SpotImage from './SpotImage';
 import { getSpotRatingSummary } from '../data/pasigReviewsData';
 
+export { SpotCardSkeleton } from './LoadingPrimitives';
+
 export default function SpotCard({ spot, isSaved, onToggleSave }) {
   const isOpen = spot.status === 'Open';
   const hasFerry = Number(spot.is_ferry_accessible) === 1;

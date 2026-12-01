@@ -1,9 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Ship, ChevronDown, X } from 'lucide-react';
-import SpotCard from '../components/SpotCard';
+import SpotCard, { SpotCardSkeleton } from '../components/SpotCard';
 import PasigCityscapeBanner from '../components/PasigCityscapeBanner';
-import { usePasigSpots } from '../data/pasigSpotsStore';
+import {
+  SkeletonBlock,
+  SlowConnectionNotice,
+  Spinner,
+} from '../components/LoadingPrimitives';
+import { usePasigSpotsQuery } from '../data/pasigSpotsStore';
 
 const CATEGORIES = [
   'All',
@@ -14,7 +19,7 @@ const CATEGORIES = [
 ];
 
 export default function ExplorePage({ savedIds = [], onToggleSave }) {
-  const spots = usePasigSpots();
+  const { spots, isLoading, isSlowConnection, reload } = usePasigSpotsQuery();
   const [searchParams] = useSearchParams();
   const initialCategory = searchParams.get('category');
 
@@ -137,6 +142,8 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
 
       {/* Filters & Destination Grid */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-7">
+        {isSlowConnection && <SlowConnectionNotice onRetry={reload} />}
+
         {/* Category Pills, Entrance Fee Dropdown & Ferry-Accessible Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-3.5 mb-7">
           <div className="flex flex-wrap items-center gap-2">
@@ -210,10 +217,18 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
                 ? 'All Pasig Destinations'
                 : selectedCategory}
             </h2>
-            <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-semibold text-slate-600">
-              {filteredSpots.length}{' '}
-              {filteredSpots.length === 1 ? 'spot' : 'spots'}
-            </span>
+
+            {isLoading ? (
+              <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-500">
+                <Spinner size="xs" label="Loading destinations" />
+                <SkeletonBlock className="h-3.5 w-10" />
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-semibold text-slate-600">
+                {filteredSpots.length}{' '}
+                {filteredSpots.length === 1 ? 'spot' : 'spots'}
+              </span>
+            )}
           </div>
 
           {hasActiveFilters && (
@@ -227,8 +242,18 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
           )}
         </div>
 
-        {/* 2-Column Destination Cards Grid */}
-        {filteredSpots.length > 0 ? (
+        {/* 2-Column Destination Cards Grid or Skeletons */}
+        {isLoading ? (
+          <div
+            aria-busy="true"
+            aria-label="Loading Pasig destinations"
+            className="grid grid-cols-1 lg:grid-cols-2 gap-6"
+          >
+            {[1, 2, 3, 4].map((item) => (
+              <SpotCardSkeleton key={item} />
+            ))}
+          </div>
+        ) : filteredSpots.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {filteredSpots.map((spot) => (
               <SpotCard

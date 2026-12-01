@@ -21,6 +21,10 @@ import AdminDashboardPage from './pages/AdminDashboardPage';
 import NotFoundPage from './pages/NotFoundPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
 import ConfirmModal from './components/ConfirmModal';
+import {
+  RouteProgressBar,
+  NetworkStatusBanner,
+} from './components/LoadingPrimitives';
 import { ToastProvider } from './context/ToastContext';
 import { useToast } from './context/useToast';
 import { getSpots } from './data/pasigSpotsStore';
@@ -217,7 +221,9 @@ function AppContent() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F8FB]">
+      <RouteProgressBar />
       <ScrollToTop />
+      <NetworkStatusBanner />
 
       {!isAuthPage && (
         <Navbar

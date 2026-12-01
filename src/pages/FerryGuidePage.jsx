@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Ship,
@@ -11,7 +11,15 @@ import {
   Info,
   Navigation,
 } from 'lucide-react';
-import { usePasigSpots } from '../data/pasigSpotsStore';
+import {
+  usePasigSpotsQuery,
+  useFerryAdvisory,
+} from '../data/pasigSpotsStore';
+import {
+  SkeletonBlock,
+  SlowConnectionNotice,
+  Spinner,
+} from '../components/LoadingPrimitives';
 
 const FERRY_TERMINALS = [
   {
@@ -88,46 +96,10 @@ const FERRY_TERMINALS = [
   },
 ];
 
-const DEFAULT_ADVISORY = {
-  status: 'Operating', // 'Operating' | 'Limited Service' | 'Suspended'
-  headline:
-    'Normal ferry operations across all Pasig City terminals (Maybunga, San Joaquin, Kalawaan, and Pinagbuhatan).',
-  updatedAt: 'Updated by Pasig City Tourism & MMDA Ferry Desk',
-};
-
-function readFerryAdvisory() {
-  try {
-    const raw = localStorage.getItem('pasigspot_ferry_advisory');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.headline) {
-        return {
-          status: parsed.status || 'Operating',
-          headline: parsed.headline,
-          updatedAt: parsed.updatedAt || DEFAULT_ADVISORY.updatedAt,
-        };
-      }
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return DEFAULT_ADVISORY;
-}
-
 export default function FerryGuidePage() {
   const [filterMode, setFilterMode] = useState('pasig'); // 'pasig' | 'all'
-  const [advisory, setAdvisory] = useState(() => readFerryAdvisory());
-  const spots = usePasigSpots();
-
-  useEffect(() => {
-    const handleSync = () => setAdvisory(readFerryAdvisory());
-    window.addEventListener('storage', handleSync);
-    window.addEventListener('pasigspot:advisory-updated', handleSync);
-    return () => {
-      window.removeEventListener('storage', handleSync);
-      window.removeEventListener('pasigspot:advisory-updated', handleSync);
-    };
-  }, []);
+  const advisory = useFerryAdvisory();
+  const { spots, isLoading, isSlowConnection, reload } = usePasigSpotsQuery();
 
   const ferryAccessibleSpots = useMemo(
     () => spots.filter((spot) => Number(spot.is_ferry_accessible) === 1),
@@ -147,6 +119,8 @@ export default function FerryGuidePage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] pb-20">
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-8 sm:pt-10 space-y-6">
+        {isSlowConnection && <SlowConnectionNotice onRetry={reload} />}
+
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
@@ -333,9 +307,17 @@ export default function FerryGuidePage() {
         <section className="bg-white rounded-xl border border-slate-200/90 p-6 sm:p-8 shadow-2xs space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
             <div>
-              <h2 className="text-lg font-bold text-[#0A2E52]">
-                Ferry Terminals &amp; Connecting Hubs
-              </h2>
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-lg font-bold text-[#0A2E52]">
+                  Ferry Terminals &amp; Connecting Hubs
+                </h2>
+                {isLoading && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+                    <Spinner size="xs" label="Syncing nearby spots" />
+                    <span>Syncing spots...</span>
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-500 mt-0.5">
                 Select a terminal to view nearby PasigSpot destinations.
               </p>
@@ -426,7 +408,12 @@ export default function FerryGuidePage() {
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
                       Nearby Destinations
                     </p>
-                    {matchingSpots.length > 0 ? (
+                    {isLoading ? (
+                      <div className="flex flex-wrap gap-2">
+                        <SkeletonBlock className="h-7 w-44 rounded-lg bg-slate-200/80" />
+                        <SkeletonBlock className="h-7 w-36 rounded-lg bg-slate-200/80" />
+                      </div>
+                    ) : matchingSpots.length > 0 ? (
                       <div className="flex flex-wrap gap-2">
                         {matchingSpots.map((spot) => {
                           const isOpen = spot.status === 'Open';

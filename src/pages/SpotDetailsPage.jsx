@@ -26,8 +26,12 @@ import SpotImage from '../components/SpotImage';
 import CommutePlannerCard from '../components/CommutePlannerCard';
 import TouristReviewsSection from '../components/TouristReviewsSection';
 import ReportModal from '../components/ReportModal';
+import {
+  SpotDetailsSkeleton,
+  SlowConnectionNotice,
+} from '../components/LoadingPrimitives';
 import { useToast } from '../context/useToast';
-import { usePasigSpots } from '../data/pasigSpotsStore';
+import { usePasigSpotsQuery } from '../data/pasigSpotsStore';
 import { getSpotRatingSummary } from '../data/pasigReviewsData';
 
 function getGoodToKnowTips(spot) {
@@ -68,7 +72,7 @@ export default function SpotDetailsPage({ savedIds, onToggleSave, user }) {
   const { hash } = useLocation();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const spots = usePasigSpots();
+  const { spots, isLoading, isSlowConnection, reload } = usePasigSpotsQuery();
   const spot = spots.find((item) => item.spot_id === Number(id));
   const gallery =
     spot?.gallery?.length > 0
@@ -102,6 +106,7 @@ export default function SpotDetailsPage({ savedIds, onToggleSave, user }) {
 
   // Scroll to commute planner anchor or top of page
   useEffect(() => {
+    if (isLoading) return;
     if (hash === '#commute-planner') {
       const timer = setTimeout(() => {
         const plannerEl = document.getElementById('commute-planner');
@@ -113,7 +118,7 @@ export default function SpotDetailsPage({ savedIds, onToggleSave, user }) {
     }
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [id, hash]);
+  }, [id, hash, isLoading]);
 
   // Keyboard navigation for gallery
   useEffect(() => {
@@ -137,6 +142,19 @@ export default function SpotDetailsPage({ savedIds, onToggleSave, user }) {
       navigate('/explore');
     }
   };
+
+  if (isLoading) {
+    return (
+      <>
+        {isSlowConnection && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-5">
+            <SlowConnectionNotice onRetry={reload} />
+          </div>
+        )}
+        <SpotDetailsSkeleton />
+      </>
+    );
+  }
 
   if (!spot) {
     return (
@@ -259,6 +277,7 @@ export default function SpotDetailsPage({ savedIds, onToggleSave, user }) {
                   src={activePhoto.url}
                   alt={activePhoto.caption}
                   theme={activePhoto.theme}
+                  priority
                   className="w-full h-full object-cover transition-all duration-300"
                 />
 

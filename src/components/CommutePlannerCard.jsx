@@ -13,6 +13,8 @@ import {
   QUICK_ORIGINS,
   generateGroundedSakayRoute,
 } from '../data/pasigTransitData';
+import { getConfiguredNetworkDelay } from '../data/pasigSpotsStore';
+import { Spinner, SkeletonBlock } from './LoadingPrimitives';
 
 const OUT_OF_COVERAGE_KEYWORDS = [
   'baguio',
@@ -97,10 +99,12 @@ export default function CommutePlannerCard({ spot, user }) {
   });
   const [generatedPlan, setGeneratedPlan] = useState(initialPlan);
   const [loadingProgress, setLoadingProgress] = useState(0);
+  const [isSlowLookup, setIsSlowLookup] = useState(false);
 
   const inputRef = useRef(null);
   const searchTimerRef = useRef(null);
   const progressTimerRef = useRef(null);
+  const slowTimerRef = useRef(null);
 
   const clearPendingTimers = () => {
     if (searchTimerRef.current) {
@@ -110,6 +114,10 @@ export default function CommutePlannerCard({ spot, user }) {
     if (progressTimerRef.current) {
       clearTimeout(progressTimerRef.current);
       progressTimerRef.current = null;
+    }
+    if (slowTimerRef.current) {
+      clearTimeout(slowTimerRef.current);
+      slowTimerRef.current = null;
     }
   };
 
@@ -127,6 +135,7 @@ export default function CommutePlannerCard({ spot, user }) {
     setOrigin(nextOrigin);
     setSearchedOrigin(nextOrigin);
     setLoadingProgress(0);
+    setIsSlowLookup(false);
 
     if (nextOrigin && spot) {
       const plan = resolveRoutePlan({
@@ -162,14 +171,21 @@ export default function CommutePlannerCard({ spot, user }) {
 
     clearPendingTimers();
 
+    const lookupDuration = Math.max(850, getConfiguredNetworkDelay());
+
     setOrigin(cleanOrigin);
     setSearchedOrigin(cleanOrigin);
     setStatus('loading');
     setLoadingProgress(18);
+    setIsSlowLookup(false);
 
     progressTimerRef.current = setTimeout(() => {
       setLoadingProgress(78);
     }, 60);
+
+    slowTimerRef.current = setTimeout(() => {
+      setIsSlowLookup(true);
+    }, 1800);
 
     searchTimerRef.current = setTimeout(() => {
       const plan = resolveRoutePlan({
@@ -181,8 +197,9 @@ export default function CommutePlannerCard({ spot, user }) {
       setGeneratedPlan(plan);
       setStatus(plan ? 'success' : 'empty');
       setLoadingProgress(100);
+      setIsSlowLookup(false);
       searchTimerRef.current = null;
-    }, 850);
+    }, lookupDuration);
   };
 
   const handleModeChange = (nextMode) => {
@@ -208,6 +225,7 @@ export default function CommutePlannerCard({ spot, user }) {
     if (status === 'loading' || status === 'empty') {
       clearPendingTimers();
       setLoadingProgress(0);
+      setIsSlowLookup(false);
       setStatus('idle');
     }
   };
@@ -218,6 +236,7 @@ export default function CommutePlannerCard({ spot, user }) {
     setSearchedOrigin('');
     setGeneratedPlan(null);
     setLoadingProgress(0);
+    setIsSlowLookup(false);
     setStatus('idle');
     inputRef.current?.focus();
   };
@@ -225,12 +244,14 @@ export default function CommutePlannerCard({ spot, user }) {
   const handleCancelRequest = () => {
     clearPendingTimers();
     setLoadingProgress(0);
+    setIsSlowLookup(false);
     setStatus('idle');
   };
 
   const handleChangeStartingPoint = () => {
     clearPendingTimers();
     setLoadingProgress(0);
+    setIsSlowLookup(false);
     setStatus('idle');
     if (inputRef.current) {
       inputRef.current.focus();
@@ -244,6 +265,7 @@ export default function CommutePlannerCard({ spot, user }) {
     setSearchedOrigin('');
     setGeneratedPlan(null);
     setLoadingProgress(0);
+    setIsSlowLookup(false);
     setStatus('idle');
   };
 
@@ -374,8 +396,9 @@ export default function CommutePlannerCard({ spot, user }) {
               <button
                 key={chip}
                 type="button"
+                disabled={isLoading}
                 onClick={() => handleGenerate(null, chip)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                   isSelected
                     ? 'bg-[#0A2E52] text-white font-semibold'
                     : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-[#0A2E52]'
@@ -391,6 +414,7 @@ export default function CommutePlannerCard({ spot, user }) {
         <button
           type="submit"
           disabled={isCtaDisabled}
+          aria-busy={isLoading}
           className={`w-full py-3 px-5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
             isLoading
               ? 'bg-slate-200 text-slate-600 cursor-not-allowed'
@@ -399,6 +423,9 @@ export default function CommutePlannerCard({ spot, user }) {
               : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
           }`}
         >
+          {isLoading && (
+            <Spinner size="sm" variant="muted" label="Finding commute route" />
+          )}
           <span>
             {isLoading
               ? 'Finding route...'
@@ -417,8 +444,12 @@ export default function CommutePlannerCard({ spot, user }) {
         <div
           role="status"
           aria-live="polite"
-          className="bg-[#EEF5FC] rounded-xl px-6 py-9 text-center"
+          className="bg-[#EEF5FC] rounded-xl px-6 py-8 text-center"
         >
+          <div className="w-11 h-11 rounded-full bg-white border border-slate-200/80 shadow-2xs flex items-center justify-center mx-auto mb-3.5">
+            <Spinner size="md" variant="navy" label="Calculating route" />
+          </div>
+
           <h3 className="text-base sm:text-lg font-bold text-[#0A2E52]">
             Finding your route to {shortName}
           </h3>
@@ -427,11 +458,34 @@ export default function CommutePlannerCard({ spot, user }) {
             {searchedOrigin || origin.trim()}.
           </p>
 
+          {isSlowLookup && (
+            <p className="text-xs font-medium text-amber-800 bg-amber-50/90 border border-amber-200/90 rounded-lg px-3 py-1.5 inline-block mt-2.5">
+              Weak signal detected — still matching commuter transfers...
+            </p>
+          )}
+
           <div className="w-full max-w-xs mx-auto h-1.5 bg-slate-200/90 rounded-full overflow-hidden mt-5 mb-5">
             <div
               style={{ width: `${loadingProgress}%` }}
               className="h-full bg-[#0A2E52] rounded-full transition-all duration-700 ease-out"
             />
+          </div>
+
+          {/* 3-Step Skeleton Preview */}
+          <div
+            aria-hidden="true"
+            className="max-w-lg mx-auto bg-white/80 rounded-xl border border-slate-200/70 p-4 mb-5 text-left space-y-3"
+          >
+            {[1, 2, 3].map((step) => (
+              <div key={step} className="flex items-center gap-3">
+                <SkeletonBlock className="w-6 h-6 rounded-full shrink-0" />
+                <SkeletonBlock
+                  className={`h-3.5 ${
+                    step === 1 ? 'w-4/5' : step === 2 ? 'w-11/12' : 'w-3/5'
+                  }`}
+                />
+              </div>
+            ))}
           </div>
 
           <button

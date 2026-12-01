@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Eye,
@@ -8,6 +8,8 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import PasigCityscapeBanner from '../components/PasigCityscapeBanner';
+import { Spinner } from '../components/LoadingPrimitives';
+import { getConfiguredNetworkDelay } from '../data/pasigSpotsStore';
 import { useToast } from '../context/useToast';
 
 function AuthBrandLogo() {
@@ -86,8 +88,31 @@ export default function LoginPage({ onAuthenticate }) {
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [resetSent, setResetSent] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSlowAuth, setIsSlowAuth] = useState(false);
+
+  const authTimerRef = useRef(null);
+  const slowAuthTimerRef = useRef(null);
+
+  const clearAuthTimers = () => {
+    if (authTimerRef.current) {
+      clearTimeout(authTimerRef.current);
+      authTimerRef.current = null;
+    }
+    if (slowAuthTimerRef.current) {
+      clearTimeout(slowAuthTimerRef.current);
+      slowAuthTimerRef.current = null;
+    }
+  };
 
   useEffect(() => {
+    return () => clearAuthTimers();
+  }, []);
+
+  useEffect(() => {
+    clearAuthTimers();
+    setIsSubmitting(false);
+    setIsSlowAuth(false);
     setErrorMsg('');
     setResetSent(false);
     setMode((prev) => {
@@ -104,12 +129,14 @@ export default function LoginPage({ onAuthenticate }) {
   }, [location.pathname]);
 
   const handleTabSwitch = (nextMode) => {
+    if (isSubmitting) return;
     setMode(nextMode);
     setErrorMsg('');
     setResetSent(false);
   };
 
   const handleFillAdminDemo = () => {
+    if (isSubmitting) return;
     setEmail('admin@pasigcity.gov.ph');
     setPassword('admin1234');
     setErrorMsg('');
@@ -118,6 +145,8 @@ export default function LoginPage({ onAuthenticate }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     setErrorMsg('');
     setResetSent(false);
 
@@ -132,64 +161,98 @@ export default function LoginPage({ onAuthenticate }) {
       return;
     }
 
-    if (mode === 'forgot') {
-      setResetSent(true);
-      showToast({
-        type: 'success',
-        title: 'Reset Link Sent',
-        message: `Password recovery instructions sent to ${trimmedEmail}.`,
-      });
-      return;
+    if (mode !== 'forgot') {
+      if (mode === 'register' && !fullName.trim()) {
+        setErrorMsg('Please enter your full name to create an account.');
+        return;
+      }
+
+      if (!password.trim() || password.trim().length < 4) {
+        setErrorMsg('Please enter a password (at least 4 characters).');
+        return;
+      }
     }
 
-    if (mode === 'register' && !fullName.trim()) {
-      setErrorMsg('Please enter your full name to create an account.');
-      return;
-    }
+    setIsSubmitting(true);
+    setIsSlowAuth(false);
 
-    if (!password.trim() || password.trim().length < 4) {
-      setErrorMsg('Please enter a password (at least 4 characters).');
-      return;
-    }
+    const authDelay = Math.max(450, Math.min(getConfiguredNetworkDelay(), 2500));
 
-    const isAdminLogin = mode === 'admin';
+    slowAuthTimerRef.current = setTimeout(() => {
+      setIsSlowAuth(true);
+    }, 1500);
 
-    const derivedName = isAdminLogin
-      ? 'Pasig Tourism Admin'
-      : mode === 'register'
-      ? fullName.trim()
-      : trimmedEmail.toLowerCase().includes('gabriel')
-      ? 'Gabriel Dorado'
-      : trimmedEmail
-          .split('@')[0]
-          .replace(/[._-]+/g, ' ')
-          .replace(/\b\w/g, (c) => c.toUpperCase());
+    authTimerRef.current = setTimeout(() => {
+      clearAuthTimers();
+      setIsSubmitting(false);
+      setIsSlowAuth(false);
 
-    const userPayload = {
-      full_name: derivedName,
-      name: derivedName,
-      initials: getInitials(derivedName),
-      email: trimmedEmail,
-      role: isAdminLogin ? 'Admin' : 'Visitor',
-    };
+      if (mode === 'forgot') {
+        setResetSent(true);
+        showToast({
+          type: 'success',
+          title: 'Reset Link Sent',
+          message: `Password recovery instructions sent to ${trimmedEmail}.`,
+        });
+        return;
+      }
 
-    if (onAuthenticate) {
-      onAuthenticate(userPayload);
-    }
+      const isAdminLogin = mode === 'admin';
 
-    const requestedFrom = location.state?.from?.pathname;
-    const targetDestination = isAdminLogin
-      ? '/admin'
-      : requestedFrom && requestedFrom !== '/login'
-      ? requestedFrom
-      : '/explore';
+      const derivedName = isAdminLogin
+        ? 'Pasig Tourism Admin'
+        : mode === 'register'
+        ? fullName.trim()
+        : trimmedEmail.toLowerCase().includes('gabriel')
+        ? 'Gabriel Dorado'
+        : trimmedEmail
+            .split('@')[0]
+            .replace(/[._-]+/g, ' ')
+            .replace(/\b\w/g, (c) => c.toUpperCase());
 
-    navigate(targetDestination, { replace: true });
+      const userPayload = {
+        full_name: derivedName,
+        name: derivedName,
+        initials: getInitials(derivedName),
+        email: trimmedEmail,
+        role: isAdminLogin ? 'Admin' : 'Visitor',
+      };
+
+      if (onAuthenticate) {
+        onAuthenticate(userPayload);
+      }
+
+      const requestedFrom = location.state?.from?.pathname;
+      const targetDestination = isAdminLogin
+        ? '/admin'
+        : requestedFrom && requestedFrom !== '/login'
+        ? requestedFrom
+        : '/explore';
+
+      navigate(targetDestination, { replace: true });
+    }, authDelay);
   };
 
   const handleContinueAsGuest = () => {
+    if (isSubmitting) return;
     navigate('/explore');
   };
+
+  const submitButtonLabel = isSubmitting
+    ? mode === 'register'
+      ? 'Creating account...'
+      : mode === 'admin'
+      ? 'Verifying admin credentials...'
+      : mode === 'forgot'
+      ? 'Sending reset link...'
+      : 'Signing in...'
+    : mode === 'register'
+    ? 'Create Account'
+    : mode === 'admin'
+    ? 'Sign In as Administrator'
+    : mode === 'forgot'
+    ? 'Send Reset Link'
+    : 'Sign In';
 
   return (
     <div className="relative min-h-screen w-full bg-gradient-to-b from-[#F4F9FE] via-[#EAF3FC] to-[#DCEBFA] flex flex-col items-center justify-center px-4 py-10 overflow-hidden">
@@ -251,8 +314,9 @@ export default function LoginPage({ onAuthenticate }) {
           <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-slate-200/70 mb-6">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => handleTabSwitch('signin')}
-              className={`py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer ${
+              className={`py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-60 ${
                 mode === 'signin'
                   ? 'bg-white text-[#0A2E52] font-semibold shadow-2xs'
                   : 'text-slate-500 hover:text-[#0A2E52] font-medium'
@@ -262,8 +326,9 @@ export default function LoginPage({ onAuthenticate }) {
             </button>
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => handleTabSwitch('register')}
-              className={`py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer ${
+              className={`py-2 rounded-lg text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-60 ${
                 mode === 'register'
                   ? 'bg-white text-[#0A2E52] font-semibold shadow-2xs'
                   : 'text-slate-500 hover:text-[#0A2E52] font-medium'
@@ -282,21 +347,32 @@ export default function LoginPage({ onAuthenticate }) {
             </span>
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={handleFillAdminDemo}
-              className="text-xs font-bold text-[#1D5B96] hover:text-[#0A2E52] hover:underline cursor-pointer"
+              className="text-xs font-bold text-[#1D5B96] hover:text-[#0A2E52] hover:underline cursor-pointer disabled:opacity-60"
             >
               Fill Demo Credentials
             </button>
           </div>
         )}
 
-        {/* Error / Success Feedback */}
+        {/* Error / Success / Slow Signal Feedback */}
         {errorMsg && (
           <div
             role="alert"
             className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-600"
           >
             {errorMsg}
+          </div>
+        )}
+
+        {isSlowAuth && isSubmitting && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-medium text-amber-800"
+          >
+            Weak signal detected — still verifying your request...
           </div>
         )}
 
@@ -324,13 +400,14 @@ export default function LoginPage({ onAuthenticate }) {
                 id="auth-fullname"
                 type="text"
                 autoComplete="name"
+                disabled={isSubmitting}
                 value={fullName}
                 onChange={(e) => {
                   setFullName(e.target.value);
                   if (errorMsg) setErrorMsg('');
                 }}
                 placeholder="e.g., Gabriel Dorado"
-                className="w-full px-3.5 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10"
+                className="w-full px-3.5 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10 disabled:opacity-60"
               />
             </div>
           )}
@@ -346,6 +423,7 @@ export default function LoginPage({ onAuthenticate }) {
               id="auth-email"
               type="email"
               autoComplete="email"
+              disabled={isSubmitting}
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
@@ -357,7 +435,7 @@ export default function LoginPage({ onAuthenticate }) {
                   ? 'admin@pasigcity.gov.ph'
                   : 'Enter your email address'
               }
-              className="w-full px-3.5 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10"
+              className="w-full px-3.5 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10 disabled:opacity-60"
             />
           </div>
 
@@ -373,9 +451,10 @@ export default function LoginPage({ onAuthenticate }) {
                 {mode === 'signin' && (
                   <button
                     type="button"
+                    disabled={isSubmitting}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => handleTabSwitch('forgot')}
-                    className="text-xs font-semibold text-[#1D5B96] hover:text-[#0A2E52] hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-[#1D5B96] hover:text-[#0A2E52] hover:underline cursor-pointer disabled:opacity-60"
                   >
                     Forgot Password?
                   </button>
@@ -389,19 +468,21 @@ export default function LoginPage({ onAuthenticate }) {
                   autoComplete={
                     mode === 'register' ? 'new-password' : 'current-password'
                   }
+                  disabled={isSubmitting}
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
                     if (errorMsg) setErrorMsg('');
                   }}
                   placeholder="Enter your password"
-                  className="w-full pl-3.5 pr-10 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10"
+                  className="w-full pl-3.5 pr-10 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10 disabled:opacity-60"
                 />
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 text-slate-400 hover:text-[#0A2E52] cursor-pointer"
+                  className="absolute right-3 text-slate-400 hover:text-[#0A2E52] cursor-pointer disabled:opacity-60"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -415,15 +496,14 @@ export default function LoginPage({ onAuthenticate }) {
 
           <button
             type="submit"
-            className="w-full py-3 px-4 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer mt-1"
+            disabled={isSubmitting}
+            aria-busy={isSubmitting}
+            className="w-full py-3 px-4 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-sm font-semibold shadow-xs transition-colors cursor-pointer mt-1 inline-flex items-center justify-center gap-2 disabled:opacity-75 disabled:cursor-not-allowed"
           >
-            {mode === 'register'
-              ? 'Create Account'
-              : mode === 'admin'
-              ? 'Sign In as Administrator'
-              : mode === 'forgot'
-              ? 'Send Reset Link'
-              : 'Sign In'}
+            {isSubmitting && (
+              <Spinner size="sm" variant="white" label={submitButtonLabel} />
+            )}
+            <span>{submitButtonLabel}</span>
           </button>
         </form>
 
@@ -432,8 +512,9 @@ export default function LoginPage({ onAuthenticate }) {
           <div className="mt-5 text-center">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => handleTabSwitch('signin')}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A2E52] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A2E52] hover:underline cursor-pointer disabled:opacity-60"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Back to Visitor Sign In
@@ -452,8 +533,9 @@ export default function LoginPage({ onAuthenticate }) {
             </p>
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => handleTabSwitch('admin')}
-              className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-[#0A2E52] border border-slate-300 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-[#0A2E52] border border-slate-300 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
             >
               <ShieldCheck className="w-4 h-4 text-[#0A2E52]" />
               <span>Admin Login</span>
@@ -465,8 +547,9 @@ export default function LoginPage({ onAuthenticate }) {
         <div className="mt-5 text-center">
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={handleContinueAsGuest}
-            className="text-xs sm:text-sm font-semibold text-[#0A2E52] hover:underline cursor-pointer"
+            className="text-xs sm:text-sm font-semibold text-[#0A2E52] hover:underline cursor-pointer disabled:opacity-60"
           >
             Continue as Guest
           </button>
