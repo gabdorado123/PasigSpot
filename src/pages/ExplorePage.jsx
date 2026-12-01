@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Ship, ChevronDown } from 'lucide-react';
+import { Search, Ship, ChevronDown, X } from 'lucide-react';
 import SpotCard from '../components/SpotCard';
 import PasigCityscapeBanner from '../components/PasigCityscapeBanner';
-import { PASIG_SPOTS } from '../data/pasigSpots';
+import { usePasigSpots } from '../data/pasigSpotsStore';
 
 const CATEGORIES = [
   'All',
@@ -14,6 +14,7 @@ const CATEGORIES = [
 ];
 
 export default function ExplorePage({ savedIds = [], onToggleSave }) {
+  const spots = usePasigSpots();
   const [searchParams] = useSearchParams();
   const initialCategory = searchParams.get('category');
 
@@ -34,6 +35,12 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
     }
   }, [searchParams]);
 
+  const hasActiveFilters =
+    Boolean(appliedQuery) ||
+    selectedCategory !== 'All' ||
+    feeFilter !== 'All' ||
+    ferryOnly;
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setAppliedQuery(searchInput.trim());
@@ -47,7 +54,7 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
     setFerryOnly(false);
   };
 
-  const filteredSpots = PASIG_SPOTS.filter((spot) => {
+  const filteredSpots = spots.filter((spot) => {
     const q = appliedQuery.toLowerCase();
     const matchesQuery =
       !q ||
@@ -74,29 +81,27 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
   });
 
   return (
-    <div className="min-h-screen w-full bg-[#F8FAFC] pb-16">
-      {/* Left-Aligned, Vertically Centered Hero & Search Banner */}
-      <section className="relative w-full bg-gradient-to-b from-[#F4F9FE] via-[#EEF5FC] to-[#E6F0FA] border-b border-slate-200/80 py-14 sm:py-16 lg:py-20 overflow-hidden">
-        {/* Background Pasig Cityscape & Cable-Stayed Bridge Artwork */}
+    <div className="min-h-screen w-full bg-[#F6F8FB] pb-16">
+      {/* Hero & Search Banner */}
+      <section className="relative w-full bg-gradient-to-b from-[#F4F9FE] via-[#EEF5FC] to-[#E6F0FA] border-b border-slate-200/80 py-12 sm:py-16 overflow-hidden">
         <div className="absolute inset-x-0 bottom-0 z-0 pointer-events-none">
           <PasigCityscapeBanner />
         </div>
 
-        {/* Left-Aligned Content Block Centered Vertically */}
-        <div className="relative z-10 w-full px-6 lg:px-12">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
           <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-bold text-[#0A2E52] tracking-tight mb-2">
-            Discover Pasig City, Commuter-Style
+            Explore Pasig Destinations
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 mb-6">
-            Explore heritage landmarks, parks, and food hubs with step-by-step
-            Pasig River Ferry &amp; jeepney guides.
+          <p className="text-sm sm:text-base text-slate-600 max-w-2xl mb-6">
+            Search parks, heritage sites, food strips, and parishes—complete with
+            operating hours, entrance fees, and ferry or jeepney directions.
           </p>
 
           <form
             onSubmit={handleSearchSubmit}
-            className="w-full flex items-center bg-white/95 backdrop-blur-xs border border-slate-200/90 rounded-xl p-1.5 shadow-sm focus-within:border-[#0A2E52] focus-within:ring-2 focus-within:ring-[#0A2E52]/10 transition-all"
+            className="w-full max-w-4xl flex items-center bg-white/95 backdrop-blur-xs border border-slate-200/90 rounded-xl p-1.5 shadow-sm focus-within:border-[#0A2E52] focus-within:ring-2 focus-within:ring-[#0A2E52]/10 transition-all"
           >
-            <Search className="w-5 h-5 text-slate-400 ml-3.5 shrink-0" />
+            <Search className="w-5 h-5 text-slate-400 ml-3 shrink-0" />
             <input
               type="text"
               value={searchInput}
@@ -104,12 +109,25 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
                 setSearchInput(e.target.value);
                 setAppliedQuery(e.target.value);
               }}
-              placeholder="Search tourist spots or barangay, e.g., Maybunga, Kapitolyo..."
-              className="w-full px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none"
+              placeholder="Search spot name, barangay, or ferry terminal (e.g., Kapitolyo, Pinagbuhatan)..."
+              className="w-full px-3 py-2 text-sm text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none"
             />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchInput('');
+                  setAppliedQuery('');
+                }}
+                aria-label="Clear search"
+                className="p-1.5 mr-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="submit"
-              className="px-7 py-2.5 bg-[#0A2E52] text-white text-sm font-medium rounded-lg hover:bg-[#07213C] transition-colors shrink-0 cursor-pointer"
+              className="px-6 py-2.5 bg-[#0A2E52] text-white text-sm font-semibold rounded-lg hover:bg-[#07213C] transition-colors shrink-0 cursor-pointer"
             >
               Search
             </button>
@@ -118,10 +136,10 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
       </section>
 
       {/* Filters & Destination Grid */}
-      <main className="w-full px-6 lg:px-12 pt-7">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-7">
         {/* Category Pills, Entrance Fee Dropdown & Ferry-Accessible Toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-7">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3.5 mb-7">
+          <div className="flex flex-wrap items-center gap-2">
             {CATEGORIES.map((category) => {
               const active = selectedCategory === category;
               return (
@@ -129,10 +147,10 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
                   key={category}
                   type="button"
                   onClick={() => setSelectedCategory(category)}
-                  className={`px-4 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#0A2E52] text-white shadow-2xs'
-                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 hover:text-[#0A2E52]'
                   }`}
                 >
                   {category}
@@ -146,7 +164,7 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
                 aria-label="Filter by entrance fee"
                 value={feeFilter}
                 onChange={(e) => setFeeFilter(e.target.value)}
-                className="appearance-none bg-white border border-slate-200 text-slate-700 text-xs font-medium rounded-lg pl-3.5 pr-8 py-2 hover:bg-slate-50 focus:outline-none focus:border-[#0A2E52] cursor-pointer"
+                className="appearance-none bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg pl-3.5 pr-8 py-2 hover:bg-slate-50 focus:outline-none focus:border-[#0A2E52] cursor-pointer"
               >
                 <option value="All">Entrance Fee: All</option>
                 <option value="Free">Entrance Fee: Free</option>
@@ -162,9 +180,13 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
             role="switch"
             aria-checked={ferryOnly}
             onClick={() => setFerryOnly((prev) => !prev)}
-            className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+            className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+              ferryOnly
+                ? 'bg-[#EEF4F9] border-[#1D5B96]/40 text-[#0A2E52]'
+                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+            }`}
           >
-            <Ship className="w-4 h-4 text-[#0A2E52]" />
+            <Ship className="w-4 h-4 text-[#1D5B96]" />
             <span>Ferry-Accessible Only</span>
             <span
               className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center ${
@@ -181,19 +203,33 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
         </div>
 
         {/* Section Heading & Count */}
-        <div className="flex items-center justify-between mb-5">
-          <h2 className="text-base sm:text-lg font-bold text-[#0A2E52]">
-            Explore destinations
-          </h2>
-          <span className="text-xs text-slate-400 font-medium">
-            {filteredSpots.length}{' '}
-            {filteredSpots.length === 1 ? 'spot' : 'spots'} to discover
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+          <div className="flex items-center gap-3">
+            <h2 className="text-base sm:text-lg font-bold text-[#0A2E52]">
+              {selectedCategory === 'All'
+                ? 'All Pasig Destinations'
+                : selectedCategory}
+            </h2>
+            <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-semibold text-slate-600">
+              {filteredSpots.length}{' '}
+              {filteredSpots.length === 1 ? 'spot' : 'spots'}
+            </span>
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="text-xs font-semibold text-[#1D5B96] hover:text-[#0A2E52] hover:underline cursor-pointer"
+            >
+              Reset filters
+            </button>
+          )}
         </div>
 
         {/* 2-Column Destination Cards Grid */}
         {filteredSpots.length > 0 ? (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {filteredSpots.map((spot) => (
               <SpotCard
                 key={spot.spot_id}
@@ -204,7 +240,7 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
             ))}
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-slate-200/90 py-14 px-6 text-center">
+          <div className="bg-white rounded-xl border border-slate-200/90 py-14 px-6 text-center">
             <p className="text-base font-bold text-[#0A2E52] mb-1.5">
               No matching Pasig destinations found
             </p>
@@ -214,7 +250,7 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
             <button
               type="button"
               onClick={handleResetFilters}
-              className="px-5 py-2.5 rounded-lg bg-[#0A2E52] text-white text-xs sm:text-sm font-medium hover:bg-[#07213C] transition-colors cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#0A2E52] text-white text-xs sm:text-sm font-semibold hover:bg-[#07213C] transition-colors cursor-pointer"
             >
               Reset all filters
             </button>

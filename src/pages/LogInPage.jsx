@@ -8,6 +8,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import PasigCityscapeBanner from '../components/PasigCityscapeBanner';
+import { useToast } from '../context/useToast';
 
 function AuthBrandLogo() {
   const [imgSrc, setImgSrc] = useState('/PasigSpot app logo.png');
@@ -15,7 +16,9 @@ function AuthBrandLogo() {
 
   const handleImgError = () => {
     if (imgSrc === '/PasigSpot app logo.png') {
-      setImgSrc('/PasigSpot app logo.png'); // Fallback to the alternative PNG
+      setImgSrc('/pasigspot-logo.png');
+    } else if (imgSrc === '/pasigspot-logo.png') {
+      setImgSrc('/logo.png');
     } else {
       setUseFallbackSvg(true);
     }
@@ -24,10 +27,10 @@ function AuthBrandLogo() {
   if (!useFallbackSvg) {
     return (
       <img
-        src={"/PasigSpot app logo.png'"}
-        alt="/PasigSpot app logo.png'Spot"
+        src={imgSrc}
+        alt="PasigSpot"
         onError={handleImgError}
-        className="h-16 w-auto object-contain mx-auto"
+        className="h-14 w-auto object-contain mx-auto"
       />
     );
   }
@@ -61,12 +64,21 @@ function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function resolveModeFromPath(pathname) {
+  if (pathname === '/register') return 'register';
+  if (pathname === '/forgot-password') return 'forgot';
+  return 'signin';
+}
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export default function LoginPage({ onAuthenticate }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { showToast } = useToast();
 
-  const [mode, setMode] = useState(
-    location.pathname === '/register' ? 'register' : 'signin'
+  const [mode, setMode] = useState(() =>
+    resolveModeFromPath(location.pathname)
   ); // 'signin' | 'register' | 'admin' | 'forgot'
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -78,12 +90,17 @@ export default function LoginPage({ onAuthenticate }) {
   useEffect(() => {
     setErrorMsg('');
     setResetSent(false);
-    if (location.pathname === '/register') {
-      setMode('register');
-    } else if (location.pathname === '/login' && mode === 'register') {
-      setMode('signin');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setMode((prev) => {
+      if (location.pathname === '/register') return 'register';
+      if (location.pathname === '/forgot-password') return 'forgot';
+      if (
+        location.pathname === '/login' &&
+        (prev === 'register' || prev === 'forgot')
+      ) {
+        return 'signin';
+      }
+      return prev;
+    });
   }, [location.pathname]);
 
   const handleTabSwitch = (nextMode) => {
@@ -92,9 +109,17 @@ export default function LoginPage({ onAuthenticate }) {
     setResetSent(false);
   };
 
+  const handleFillAdminDemo = () => {
+    setEmail('admin@pasigcity.gov.ph');
+    setPassword('admin1234');
+    setErrorMsg('');
+    setResetSent(false);
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     setErrorMsg('');
+    setResetSent(false);
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -102,13 +127,18 @@ export default function LoginPage({ onAuthenticate }) {
       return;
     }
 
-    if (mode === 'forgot') {
-      setResetSent(true);
+    if (!EMAIL_PATTERN.test(trimmedEmail)) {
+      setErrorMsg('Please enter a valid email address.');
       return;
     }
 
-    if (!password.trim() || password.trim().length < 4) {
-      setErrorMsg('Please enter a password (at least 4 characters).');
+    if (mode === 'forgot') {
+      setResetSent(true);
+      showToast({
+        type: 'success',
+        title: 'Reset Link Sent',
+        message: `Password recovery instructions sent to ${trimmedEmail}.`,
+      });
       return;
     }
 
@@ -117,30 +147,44 @@ export default function LoginPage({ onAuthenticate }) {
       return;
     }
 
-    const derivedName =
-      mode === 'admin'
-        ? 'Pasig Tourism Admin'
-        : mode === 'register'
-        ? fullName.trim()
-        : trimmedEmail.toLowerCase().includes('gabriel')
-        ? 'Gabriel Dorado'
-        : trimmedEmail
-            .split('@')[0]
-            .replace(/[._-]+/g, ' ')
-            .replace(/\b\w/g, (c) => c.toUpperCase());
+    if (!password.trim() || password.trim().length < 4) {
+      setErrorMsg('Please enter a password (at least 4 characters).');
+      return;
+    }
+
+    const isAdminLogin = mode === 'admin';
+
+    const derivedName = isAdminLogin
+      ? 'Pasig Tourism Admin'
+      : mode === 'register'
+      ? fullName.trim()
+      : trimmedEmail.toLowerCase().includes('gabriel')
+      ? 'Gabriel Dorado'
+      : trimmedEmail
+          .split('@')[0]
+          .replace(/[._-]+/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
 
     const userPayload = {
       full_name: derivedName,
+      name: derivedName,
       initials: getInitials(derivedName),
       email: trimmedEmail,
-      role: mode === 'admin' ? 'Admin' : 'Visitor',
+      role: isAdminLogin ? 'Admin' : 'Visitor',
     };
 
     if (onAuthenticate) {
       onAuthenticate(userPayload);
     }
 
-    navigate('/explore', { replace: true });
+    const requestedFrom = location.state?.from?.pathname;
+    const targetDestination = isAdminLogin
+      ? '/admin'
+      : requestedFrom && requestedFrom !== '/login'
+      ? requestedFrom
+      : '/explore';
+
+    navigate(targetDestination, { replace: true });
   };
 
   const handleContinueAsGuest = () => {
@@ -174,7 +218,7 @@ export default function LoginPage({ onAuthenticate }) {
       </div>
 
       {/* Centered White Auth Card */}
-      <div className="relative z-10 w-full max-w-[440px] bg-white/95 backdrop-blur-xs rounded-2xl border border-slate-200/80 shadow-xl px-7 sm:px-9 py-8 sm:py-9">
+      <div className="relative z-10 w-full max-w-[432px] bg-white/95 backdrop-blur-xs rounded-xl border border-slate-200/90 shadow-xl px-6 sm:px-8 py-8">
         {/* Top Logo & Header */}
         <div className="text-center mb-6">
           <Link to="/" className="inline-block mb-3">
@@ -183,22 +227,22 @@ export default function LoginPage({ onAuthenticate }) {
 
           <h1 className="text-2xl font-bold text-[#0A2E52] tracking-tight">
             {mode === 'register'
-              ? 'Create Your Account'
+              ? 'Create a PasigSpot Account'
               : mode === 'admin'
-              ? 'Tourism Administrator'
+              ? 'Tourism Office Sign In'
               : mode === 'forgot'
-              ? 'Reset Password'
-              : 'Welcome Back!'}
+              ? 'Reset Your Password'
+              : 'Sign in to PasigSpot'}
           </h1>
 
           <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed max-w-xs mx-auto">
             {mode === 'register'
-              ? 'Join PasigSpot to save favorite destinations and plan your daily commute.'
+              ? 'Save Pasig destinations to your shortlist and tally entrance costs before your visit.'
               : mode === 'admin'
-              ? 'Sign in with your Pasig City Tourism Office credentials.'
+              ? 'Sign in with your Pasig City Cultural Affairs & Tourism credentials.'
               : mode === 'forgot'
-              ? 'Enter your email address and we will send a recovery link.'
-              : 'Sign in to save your favorite Pasig tourist spots and build your trip shortlist.'}
+              ? 'Enter the email address linked to your account to receive a reset link.'
+              : 'Access your saved destinations, commute preferences, and posted reviews.'}
           </p>
         </div>
 
@@ -230,22 +274,44 @@ export default function LoginPage({ onAuthenticate }) {
           </div>
         )}
 
+        {/* Quick Demo Autofill in Admin Mode */}
+        {mode === 'admin' && (
+          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[#EEF4F9] border border-[#DCE8F5] flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-[#0A2E52]">
+              Demo Tourism Desk access
+            </span>
+            <button
+              type="button"
+              onClick={handleFillAdminDemo}
+              className="text-xs font-bold text-[#1D5B96] hover:text-[#0A2E52] hover:underline cursor-pointer"
+            >
+              Fill Demo Credentials
+            </button>
+          </div>
+        )}
+
         {/* Error / Success Feedback */}
         {errorMsg && (
-          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-600">
+          <div
+            role="alert"
+            className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-600"
+          >
             {errorMsg}
           </div>
         )}
 
         {resetSent && (
-          <div className="mb-4 px-3.5 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-700 flex items-center gap-2">
+          <div
+            role="status"
+            className="mb-4 px-3.5 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-700 flex items-center gap-2"
+          >
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>Password reset instructions sent to {email}.</span>
+            <span>Password reset instructions sent to {email.trim()}.</span>
           </div>
         )}
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {mode === 'register' && (
             <div>
               <label
@@ -257,8 +323,12 @@ export default function LoginPage({ onAuthenticate }) {
               <input
                 id="auth-fullname"
                 type="text"
+                autoComplete="name"
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  if (errorMsg) setErrorMsg('');
+                }}
                 placeholder="e.g., Gabriel Dorado"
                 className="w-full px-3.5 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10"
               />
@@ -275,8 +345,13 @@ export default function LoginPage({ onAuthenticate }) {
             <input
               id="auth-email"
               type="email"
+              autoComplete="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errorMsg) setErrorMsg('');
+                if (resetSent) setResetSent(false);
+              }}
               placeholder={
                 mode === 'admin'
                   ? 'admin@pasigcity.gov.ph'
@@ -298,6 +373,7 @@ export default function LoginPage({ onAuthenticate }) {
                 {mode === 'signin' && (
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => handleTabSwitch('forgot')}
                     className="text-xs font-semibold text-[#1D5B96] hover:text-[#0A2E52] hover:underline cursor-pointer"
                   >
@@ -310,8 +386,14 @@ export default function LoginPage({ onAuthenticate }) {
                 <input
                   id="auth-password"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete={
+                    mode === 'register' ? 'new-password' : 'current-password'
+                  }
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (errorMsg) setErrorMsg('');
+                  }}
                   placeholder="Enter your password"
                   className="w-full pl-3.5 pr-10 py-2.5 text-sm text-slate-800 bg-white border border-slate-300 rounded-xl placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10"
                 />
@@ -363,10 +445,10 @@ export default function LoginPage({ onAuthenticate }) {
         {mode !== 'admin' && mode !== 'forgot' && (
           <div className="mt-6 pt-5 border-t border-slate-100 text-center">
             <p className="text-xs font-bold text-[#0A2E52]">
-              Tourism Administrator?
+              Pasig City Tourism Office
             </p>
             <p className="text-[11px] text-slate-400 mt-0.5 mb-3">
-              Access the PasigSpot management dashboard.
+              Staff sign-in for directory and advisory management.
             </p>
             <button
               type="button"

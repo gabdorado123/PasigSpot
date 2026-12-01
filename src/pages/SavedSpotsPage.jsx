@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Home,
-  ChevronRight,
   Bookmark,
   MapPin,
   Ship,
@@ -11,7 +9,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import SpotImage from '../components/SpotImage';
-import { PASIG_SPOTS } from '../data/pasigSpots';
+import ConfirmModal from '../components/ConfirmModal';
+import { usePasigSpots } from '../data/pasigSpotsStore';
 
 function PasigCityscapeBanner() {
   const [imgFailed, setImgFailed] = useState(false);
@@ -240,10 +239,15 @@ function EmptySavedIllustration() {
   );
 }
 
-export default function SavedSpotsPage({ savedIds = [], onToggleSave }) {
-  const savedSpots = PASIG_SPOTS.filter((spot) =>
-    savedIds.includes(spot.spot_id)
-  );
+export default function SavedSpotsPage({
+  savedIds = [],
+  onToggleSave,
+  onClearAll,
+}) {
+  const [showClearModal, setShowClearModal] = useState(false);
+  const spots = usePasigSpots();
+
+  const savedSpots = spots.filter((spot) => savedIds.includes(spot.spot_id));
 
   const openFerryCount = savedSpots.filter(
     (spot) => Number(spot.is_ferry_accessible) === 1 && spot.status === 'Open'
@@ -257,24 +261,8 @@ export default function SavedSpotsPage({ savedIds = [], onToggleSave }) {
   return (
     <div className="min-h-screen w-full bg-[#F8FAFC] pb-16">
       {/* Civic Hero Header with Pasig Cityscape Background */}
-      <section className="relative w-full bg-gradient-to-b from-[#F4F9FE] via-[#EEF5FC] to-[#E6F0FA] border-b border-slate-200/80 pt-6 overflow-hidden">
-        <div className="relative z-10 w-full px-6 lg:px-12">
-          {/* Breadcrumb */}
-          <nav
-            aria-label="Breadcrumb"
-            className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 mb-5"
-          >
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 hover:text-[#0A2E52] transition-colors"
-            >
-              <Home className="w-3.5 h-3.5 text-[#335C81]" />
-              <span>Home</span>
-            </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-            <span className="font-medium text-[#0A2E52]">My Saved Spots</span>
-          </nav>
-
+      <section className="relative w-full bg-gradient-to-b from-[#F4F9FE] via-[#EEF5FC] to-[#E6F0FA] border-b border-slate-200/80 pt-8 sm:pt-10 overflow-hidden">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
           {/* Title & Right Summary Card Row */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-2">
             <div>
@@ -288,7 +276,7 @@ export default function SavedSpotsPage({ savedIds = [], onToggleSave }) {
             </div>
 
             {/* 3-Metric Summary Card */}
-            <div className="bg-white/95 backdrop-blur-xs rounded-2xl border border-white shadow-sm px-6 py-5 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 sm:divide-x divide-slate-100 lg:min-w-[580px]">
+            <div className="bg-white/95 backdrop-blur-xs rounded-xl border border-white shadow-sm px-6 py-5 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 sm:divide-x divide-slate-100 lg:min-w-[580px]">
               {/* Metric 1: Saved Destinations */}
               <div className="sm:pr-6 flex items-start gap-3">
                 <div className="w-8 h-8 rounded-lg bg-[#EEF4F9] text-[#2B6CB0] flex items-center justify-center shrink-0 mt-0.5">
@@ -357,11 +345,22 @@ export default function SavedSpotsPage({ savedIds = [], onToggleSave }) {
       </section>
 
       {/* Main Shortlist Body */}
-      <main className="w-full px-6 lg:px-12 pt-8 sm:pt-10">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-8 sm:pt-10">
         {savedSpots.length > 0 ? (
           <>
-         {/* Right-Aligned Action Link Above Grid */}
-            <div className="flex justify-end mb-5">
+            {/* Right-Aligned Action Links Above Grid */}
+            <div className="flex flex-wrap items-center justify-end gap-4 mb-5">
+              {savedSpots.length > 1 && onClearAll && (
+                <button
+                  type="button"
+                  onClick={() => setShowClearModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-xs sm:text-sm font-medium text-slate-600 hover:text-[#0A2E52] transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Clear shortlist</span>
+                </button>
+              )}
+
               <Link
                 to="/explore"
                 className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#0A2E52] hover:underline"
@@ -379,31 +378,38 @@ export default function SavedSpotsPage({ savedIds = [], onToggleSave }) {
                 return (
                   <article
                     key={spot.spot_id}
-                    className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col hover:shadow-md transition-shadow"
+                    className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col hover:shadow-md transition-shadow"
                   >
-                   {/* Card Cover Image (Keep only the top-left Open/Closed badge) */}
-<div className="relative h-52 w-full bg-slate-100 overflow-hidden">
-  <Link to={`/spots/${spot.spot_id}`} className="block w-full h-full">
-    <SpotImage
-      spot={spot}
-      theme={spot.gallery?.[0]?.theme || 'park'}
-      className="w-full h-full object-cover object-center transition-transform duration-300 hover:scale-[1.03]"
-    />
-  </Link>
+                    {/* Card Cover Image */}
+                    <div className="relative h-52 w-full bg-slate-100 overflow-hidden">
+                      <Link
+                        to={`/spots/${spot.spot_id}`}
+                        className="block w-full h-full"
+                      >
+                        <SpotImage
+                          spot={spot}
+                          theme={spot.gallery?.[0]?.theme || 'park'}
+                          className="w-full h-full object-cover object-center transition-transform duration-300 hover:scale-[1.03]"
+                        />
+                      </Link>
 
-  <span
-    className={`absolute top-3.5 left-3.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/95 shadow-2xs ${
-      spot.status === 'Open' ? 'text-emerald-700' : 'text-red-600'
-    }`}
-  >
-    <span
-      className={`w-2 h-2 rounded-full ${
-        spot.status === 'Open' ? 'bg-emerald-500' : 'bg-red-500'
-      }`}
-    />
-    {spot.status}
-  </span>
-</div>
+                      <span
+                        className={`absolute top-3.5 left-3.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/95 shadow-2xs ${
+                          spot.status === 'Open'
+                            ? 'text-emerald-700'
+                            : 'text-red-600'
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            spot.status === 'Open'
+                              ? 'bg-emerald-500'
+                              : 'bg-red-500'
+                          }`}
+                        />
+                        {spot.status}
+                      </span>
+                    </div>
 
                     {/* Card Details Body */}
                     <div className="p-6 flex-1 flex flex-col">
@@ -508,14 +514,28 @@ export default function SavedSpotsPage({ savedIds = [], onToggleSave }) {
             </p>
 
             <Link
-              to="/"
-              className="inline-flex items-center justify-center px-6 py-3 rounded-lg bg-[#0A2E52] text-white text-sm font-medium hover:bg-[#07213C] transition-colors"
+              to="/explore"
+              className="inline-flex items-center justify-center px-6 py-3 rounded-xl bg-[#0A2E52] text-white text-sm font-semibold hover:bg-[#07213C] transition-colors"
             >
               Browse Pasig Spots
             </Link>
           </div>
         )}
       </main>
+
+      {/* Clear All Saved Spots Prompt */}
+      <ConfirmModal
+        isOpen={showClearModal}
+        title="Clear your entire shortlist?"
+        description={`All ${savedSpots.length} saved destinations will be removed from your shortlist. You can save them again anytime.`}
+        confirmLabel="Clear all"
+        cancelLabel="Cancel"
+        onConfirm={() => {
+          onClearAll?.();
+          setShowClearModal(false);
+        }}
+        onCancel={() => setShowClearModal(false)}
+      />
     </div>
   );
 }

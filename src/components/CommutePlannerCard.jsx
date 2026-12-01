@@ -1,35 +1,41 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Ship,
   Bus,
-  ChevronDown,
-  Sparkles,
   Clock,
   Wallet,
   RotateCcw,
+  MapPin,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
+import {
+  QUICK_ORIGINS,
+  generateGroundedSakayRoute,
+} from '../data/pasigTransitData';
 
-const STARTING_POINTS = [
-  'MRT Shaw Crossing',
-  'Ortigas Center / SM Megamall',
-  'Guadalupe Ferry Station (Makati)',
-  'Escolta / Lawton Ferry Terminal (Manila)',
-  'Pasig Palengke / Rotonda',
-  'Cainta Junction / Taytay',
-  'Cubao / Araneta City',
-  'BGC / Market! Market!',
-];
-
-const FERRY_PREFERENCES = [
-  'Ferry + local connection',
-  'Fewer transfers',
-  'Shorter walks',
-];
-
-const JEEPNEY_PREFERENCES = [
-  'Direct jeepney + tricycle',
-  'Fewer transfers',
-  'Shorter walks',
+const OUT_OF_COVERAGE_KEYWORDS = [
+  'baguio',
+  'cebu',
+  'davao',
+  'iloilo',
+  'palawan',
+  'boracay',
+  'zamboanga',
+  'bacolod',
+  'cagayan de oro',
+  'general santos',
+  'subic',
+  'clark',
+  'batangas',
+  'tagaytay',
+  'pampanga',
+  'bulacan',
+  'laguna',
+  'cavite',
+  'no route',
+  'unavailable',
+  'unknown',
 ];
 
 function getShortSpotName(spot) {
@@ -38,118 +44,245 @@ function getShortSpotName(spot) {
   return parenMatch ? parenMatch[1] : spot.name;
 }
 
-function buildCommutePlan({ spot, mode, origin, preference }) {
-  const hasFerry = Number(spot?.is_ferry_accessible) === 1;
-  const station =
-    hasFerry && spot?.nearest_ferry_station
-      ? spot.nearest_ferry_station
-      : 'San Joaquin / Pinagbuhatan Ferry Station';
-  const barangay = spot?.barangay || 'Pasig City';
-  const destinationName = spot?.name || 'the destination';
-
-  if (mode === 'ferry') {
-    const boardingStation = origin.includes('Escolta')
-      ? 'Escolta Ferry Terminal'
-      : origin.includes('Guadalupe')
-      ? 'Guadalupe Ferry Station'
-      : 'Guadalupe or Pinagbuhatan Ferry Station';
-
-    const lastMileStep =
-      preference === 'Shorter walks'
-        ? `From ${station}, take a tricycle directly to the entrance gate of ${destinationName} in Brgy. ${barangay} (minimal walking).`
-        : preference === 'Fewer transfers'
-        ? `From ${station}, take a single Pasig Palengke / Brgy. ${barangay} jeepney ride and alight right outside ${destinationName}.`
-        : `Exit ${station} and connect via a short local tricycle or barangay jeepney ride to ${destinationName} (Brgy. ${barangay}).`;
-
-    return {
-      title: `Pasig River Ferry → ${station}`,
-      fare: 'Free Ferry + ₱13–₱15',
-      duration: preference === 'Fewer transfers' ? '~35 mins' : '~30 mins',
-      steps: [
-        `From ${origin}, head to ${boardingStation} and present a valid ID for a free MMDA Pasig River Ferry ticket (7:00 AM – 5:30 PM, Mon–Sat).`,
-        `Board the ferry bound for Pasig and disembark at ${station}.`,
-        lastMileStep,
-      ],
-    };
+function resolveInitialMode(spot, user) {
+  if (user?.preferredTransit) {
+    return user.preferredTransit === 'Pasig River Ferry' ? 'ferry' : 'jeepney';
   }
-
-  // Jeepney / Tricycle Mode
-  const hub = origin.includes('Shaw')
-    ? 'Pasig Palengke jeepney terminal near MRT Shaw Crossing'
-    : origin.includes('Ortigas')
-    ? 'UV Express / Pasig-bound jeepney stop along Shaw Blvd or Ortigas Ave'
-    : origin.includes('Cainta') || origin.includes('Taytay')
-    ? 'Ortigas Ave Ext. / Junction jeepney stop bound for Pasig Palengke'
-    : `${origin} transport terminal bound for Pasig Palengke / Rotonda`;
-
-  const lastMileJeep =
-    preference === 'Shorter walks'
-      ? `Alight at the nearest corner in Brgy. ${barangay} and hop on a green/blue neighborhood tricycle straight to the ${destinationName} gate (₱15).`
-      : preference === 'Fewer transfers'
-      ? `Stay on the main jeepney route passing Brgy. ${barangay} and ask the driver to drop you off at the nearest stop to ${destinationName}.`
-      : `Alight near Brgy. ${barangay} landmark crossing and take a quick tricycle or 3-minute walk to ${destinationName}.`;
-
-  return {
-    title: `Jeepney & Local Tricycle via Brgy. ${barangay}`,
-    fare: preference === 'Fewer transfers' ? 'Est. ₱15–₱20' : 'Est. ₱28–₱30',
-    duration: preference === 'Shorter walks' ? '~25 mins' : '~30 mins',
-    steps: [
-      `Head to the ${hub}.`,
-      `Ride a jeepney heading toward Pasig Palengke / Brgy. ${barangay} (₱13–₱15).`,
-      lastMileJeep,
-    ],
-  };
+  return Number(spot?.is_ferry_accessible) === 1 ? 'ferry' : 'jeepney';
 }
 
-export default function CommutePlannerCard({ spot }) {
-  const [mode, setMode] = useState('ferry');
-  const [origin, setOrigin] = useState('');
-  const [preference, setPreference] = useState(FERRY_PREFERENCES[0]);
-  const [generatedPlan, setGeneratedPlan] = useState(null);
+function isUnverifiableOrigin(rawOrigin) {
+  const cleaned = (rawOrigin || '').trim().toLowerCase();
+  if (cleaned.length < 3 || !/[a-z]/i.test(cleaned)) {
+    return true;
+  }
+  return OUT_OF_COVERAGE_KEYWORDS.some((keyword) => cleaned.includes(keyword));
+}
 
-  const preferences =
-    mode === 'ferry' ? FERRY_PREFERENCES : JEEPNEY_PREFERENCES;
+function resolveRoutePlan({ spot, origin, mode }) {
+  if (!spot || isUnverifiableOrigin(origin)) {
+    return null;
+  }
+  const plan = generateGroundedSakayRoute({ spot, origin, mode });
+  if (
+    !plan ||
+    plan.unavailable ||
+    !Array.isArray(plan.steps) ||
+    plan.steps.length === 0
+  ) {
+    return null;
+  }
+  return plan;
+}
 
-  // Reset planner cleanly when switching between different spots
+export default function CommutePlannerCard({ spot, user }) {
+  const savedOrigin = (user?.defaultOrigin || '').trim();
+
+  const initialPlan = useMemo(() => {
+    if (!savedOrigin || !spot) return null;
+    return resolveRoutePlan({
+      spot,
+      origin: savedOrigin,
+      mode: resolveInitialMode(spot, user),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [mode, setMode] = useState(() => resolveInitialMode(spot, user));
+  const [origin, setOrigin] = useState(savedOrigin);
+  const [searchedOrigin, setSearchedOrigin] = useState(savedOrigin);
+  const [status, setStatus] = useState(() => {
+    if (!savedOrigin || !spot) return 'idle';
+    return initialPlan ? 'success' : 'empty';
+  });
+  const [generatedPlan, setGeneratedPlan] = useState(initialPlan);
+  const [loadingProgress, setLoadingProgress] = useState(0);
+
+  const inputRef = useRef(null);
+  const searchTimerRef = useRef(null);
+  const progressTimerRef = useRef(null);
+
+  const clearPendingTimers = () => {
+    if (searchTimerRef.current) {
+      clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+    if (progressTimerRef.current) {
+      clearTimeout(progressTimerRef.current);
+      progressTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
-    setMode('ferry');
-    setOrigin('');
-    setPreference(FERRY_PREFERENCES[0]);
-    setGeneratedPlan(null);
-  }, [spot?.spot_id]);
+    return () => clearPendingTimers();
+  }, []);
+
+  useEffect(() => {
+    clearPendingTimers();
+
+    const initialMode = resolveInitialMode(spot, user);
+    const nextOrigin = (user?.defaultOrigin || '').trim();
+
+    setMode(initialMode);
+    setOrigin(nextOrigin);
+    setSearchedOrigin(nextOrigin);
+    setLoadingProgress(0);
+
+    if (nextOrigin && spot) {
+      const plan = resolveRoutePlan({
+        spot,
+        origin: nextOrigin,
+        mode: initialMode,
+      });
+      setGeneratedPlan(plan);
+      setStatus(plan ? 'success' : 'empty');
+    } else {
+      setGeneratedPlan(null);
+      setStatus('idle');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    spot?.spot_id,
+    spot?.is_ferry_accessible,
+    user?.defaultOrigin,
+    user?.preferredTransit,
+  ]);
+
+  const quickOrigins = useMemo(() => {
+    if (!savedOrigin) return QUICK_ORIGINS;
+    const exists = QUICK_ORIGINS.some(
+      (item) => item.toLowerCase() === savedOrigin.toLowerCase()
+    );
+    return exists ? QUICK_ORIGINS : [savedOrigin, ...QUICK_ORIGINS];
+  }, [savedOrigin]);
+
+  const startRouteSearch = (targetOrigin, targetMode) => {
+    const cleanOrigin = (targetOrigin || '').trim();
+    if (!cleanOrigin) return;
+
+    clearPendingTimers();
+
+    setOrigin(cleanOrigin);
+    setSearchedOrigin(cleanOrigin);
+    setStatus('loading');
+    setLoadingProgress(18);
+
+    progressTimerRef.current = setTimeout(() => {
+      setLoadingProgress(78);
+    }, 60);
+
+    searchTimerRef.current = setTimeout(() => {
+      const plan = resolveRoutePlan({
+        spot,
+        origin: cleanOrigin,
+        mode: targetMode,
+      });
+
+      setGeneratedPlan(plan);
+      setStatus(plan ? 'success' : 'empty');
+      setLoadingProgress(100);
+      searchTimerRef.current = null;
+    }, 850);
+  };
 
   const handleModeChange = (nextMode) => {
     setMode(nextMode);
-    const nextPrefs =
-      nextMode === 'ferry' ? FERRY_PREFERENCES : JEEPNEY_PREFERENCES;
-    setPreference(nextPrefs[0]);
-    setGeneratedPlan(null);
+
+    if (origin.trim()) {
+      startRouteSearch(origin, nextMode);
+    }
   };
 
-  const handleGenerate = (e) => {
-    e.preventDefault();
-    if (!origin) return;
+  const handleGenerate = (e, overrideOrigin) => {
+    if (e) e.preventDefault();
+    const targetOrigin = (overrideOrigin ?? origin).trim();
+    if (!targetOrigin || status === 'loading') return;
 
-    const plan = buildCommutePlan({
-      spot,
-      mode,
-      origin,
-      preference,
-    });
-    setGeneratedPlan(plan);
+    startRouteSearch(targetOrigin, mode);
+  };
+
+  const handleOriginInputChange = (e) => {
+    const nextValue = e.target.value;
+    setOrigin(nextValue);
+
+    if (status === 'loading' || status === 'empty') {
+      clearPendingTimers();
+      setLoadingProgress(0);
+      setStatus('idle');
+    }
+  };
+
+  const handleClearOriginInput = () => {
+    clearPendingTimers();
+    setOrigin('');
+    setSearchedOrigin('');
+    setGeneratedPlan(null);
+    setLoadingProgress(0);
+    setStatus('idle');
+    inputRef.current?.focus();
+  };
+
+  const handleCancelRequest = () => {
+    clearPendingTimers();
+    setLoadingProgress(0);
+    setStatus('idle');
+  };
+
+  const handleChangeStartingPoint = () => {
+    clearPendingTimers();
+    setLoadingProgress(0);
+    setStatus('idle');
+    if (inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  };
+
+  const handleReset = () => {
+    clearPendingTimers();
+    setOrigin('');
+    setSearchedOrigin('');
+    setGeneratedPlan(null);
+    setLoadingProgress(0);
+    setStatus('idle');
   };
 
   const shortName = getShortSpotName(spot);
+  const isClosed = Boolean(spot && spot.status !== 'Open');
+  const isLoading = status === 'loading';
+  const isEmpty = status === 'empty';
+  const hasOriginText = Boolean(origin.trim());
+  const isCtaDisabled = !hasOriginText || isLoading;
 
   return (
-    <aside className="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-7 shadow-xs">
+    <div className="bg-white rounded-xl border border-slate-200/90 p-6 sm:p-7 shadow-2xs">
       {/* Header */}
-      <h2 className="text-xl font-bold text-[#0A2E52] tracking-tight">
-        Your commute, made simpler
+      <h2 className="text-lg sm:text-xl font-bold text-[#0A2E52] tracking-tight">
+        Plan Your Commute
       </h2>
       <p className="text-xs sm:text-sm text-slate-500 mt-1 mb-5">
-        Tell us where you&rsquo;re starting. Find a route that works for you.
+        Enter your starting point for a step-by-step Pasig River Ferry or
+        jeepney route and fare estimate.
       </p>
+
+      {/* Closed / Maintenance Spot Warning */}
+      {isClosed && (
+        <div
+          role="alert"
+          className="mb-5 rounded-xl bg-amber-50/90 border border-amber-200 px-4 py-3.5 flex items-start gap-3"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-xs font-bold text-amber-900">
+              Destination Currently Closed / Under Maintenance
+            </p>
+            <p className="text-xs text-amber-800/90 mt-0.5 leading-relaxed">
+              {spot.closure_note ||
+                `${shortName} is temporarily closed to visitors. Route directions below are for reference only—confirm reopening status before traveling.`}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Mode Switcher Tabs */}
       <div
@@ -162,10 +295,10 @@ export default function CommutePlannerCard({ spot }) {
           role="tab"
           aria-selected={mode === 'ferry'}
           onClick={() => handleModeChange('ferry')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs sm:text-sm transition-colors cursor-pointer ${
             mode === 'ferry'
-              ? 'bg-[#EEF4F9] text-[#0A2E52] font-semibold'
-              : 'text-slate-600 hover:text-[#0A2E52] hover:bg-slate-50 font-medium'
+              ? 'bg-[#EEF4F9] border-[#1D5B96]/30 text-[#0A2E52] font-semibold'
+              : 'bg-white border-slate-200 text-slate-600 hover:text-[#0A2E52] hover:bg-slate-50 font-medium'
           }`}
         >
           <Ship className="w-4 h-4 shrink-0" />
@@ -177,10 +310,10 @@ export default function CommutePlannerCard({ spot }) {
           role="tab"
           aria-selected={mode === 'jeepney'}
           onClick={() => handleModeChange('jeepney')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs sm:text-sm transition-colors cursor-pointer ${
             mode === 'jeepney'
-              ? 'bg-[#EEF4F9] text-[#0A2E52] font-semibold'
-              : 'text-slate-600 hover:text-[#0A2E52] hover:bg-slate-50 font-medium'
+              ? 'bg-[#EEF4F9] border-[#1D5B96]/30 text-[#0A2E52] font-semibold'
+              : 'bg-white border-slate-200 text-slate-600 hover:text-[#0A2E52] hover:bg-slate-50 font-medium'
           }`}
         >
           <Bus className="w-4 h-4 shrink-0" />
@@ -188,109 +321,183 @@ export default function CommutePlannerCard({ spot }) {
         </button>
       </div>
 
-      {/* Form Controls */}
+      {/* Custom Origin Input + Quick Origin Chips */}
       <form onSubmit={handleGenerate}>
-        {/* Starting Point Select */}
-        <div className="mb-5">
-          <label
-            htmlFor="commute-starting-point"
-            className="block text-xs font-bold text-[#0A2E52] mb-2"
-          >
-            Starting point
-          </label>
-          <div className="relative">
-            <select
-              id="commute-starting-point"
-              value={origin}
-              onChange={(e) => {
-                setOrigin(e.target.value);
-                setGeneratedPlan(null);
-              }}
-              className="w-full appearance-none bg-white border border-slate-300 rounded-xl pl-4 pr-10 py-3 text-sm text-slate-700 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10 cursor-pointer"
+        <div className="mb-3">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <label
+              htmlFor="commute-starting-point"
+              className="block text-xs font-bold text-[#0A2E52]"
             >
-              <option value="">Choose your starting point</option>
-              {STARTING_POINTS.map((point) => (
-                <option key={point} value={point}>
-                  {point}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-slate-500 pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2" />
+              Starting point
+            </label>
+            {savedOrigin &&
+              origin.trim().toLowerCase() === savedOrigin.toLowerCase() && (
+                <span className="text-[11px] font-medium text-[#1D5B96]">
+                  From your profile defaults
+                </span>
+              )}
+          </div>
+          <div className="relative flex items-center">
+            <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+            <input
+              ref={inputRef}
+              id="commute-starting-point"
+              type="text"
+              value={origin}
+              onChange={handleOriginInputChange}
+              placeholder="e.g., MRT Shaw Crossing, RTU Boni, Taytay / Cainta..."
+              className="w-full bg-white border border-slate-300 rounded-xl pl-10 pr-10 py-3 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10"
+            />
+            {origin && (
+              <button
+                type="button"
+                onClick={handleClearOriginInput}
+                aria-label="Clear starting point"
+                className="absolute right-3 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Commute Preference Pills */}
-        <div className="mb-6">
-          <p className="text-xs font-bold text-[#0A2E52] mb-2">
-            Commute preference
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {preferences.map((pref) => {
-              const active = preference === pref;
-              return (
-                <button
-                  key={pref}
-                  type="button"
-                  onClick={() => {
-                    setPreference(pref);
-                    setGeneratedPlan(null);
-                  }}
-                  className={`px-3.5 py-2 rounded-xl text-xs transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#EEF5FC] border border-[#C6DCF2] text-[#0A2E52] font-semibold'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium'
-                  }`}
-                >
-                  {pref}
-                </button>
-              );
-            })}
-          </div>
+        {/* Popular Origin Quick Chips */}
+        <div className="flex flex-wrap items-center gap-1.5 mb-6">
+          <span className="text-[11px] font-medium text-slate-400 mr-1">
+            Popular:
+          </span>
+          {quickOrigins.map((chip) => {
+            const isSelected =
+              origin.trim().toLowerCase() === chip.toLowerCase();
+            return (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => handleGenerate(null, chip)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#0A2E52] text-white font-semibold'
+                    : 'bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-300 hover:text-[#0A2E52]'
+                }`}
+              >
+                {chip}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Generate CTA Button */}
+        {/* Generate / Loading / Try Again CTA Button */}
         <button
           type="submit"
-          disabled={!origin}
-          className={`w-full py-3.5 px-5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
-            origin
+          disabled={isCtaDisabled}
+          className={`w-full py-3 px-5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+            isLoading
+              ? 'bg-slate-200 text-slate-600 cursor-not-allowed'
+              : hasOriginText
               ? 'bg-[#0A2E52] hover:bg-[#07213C] text-white shadow-xs cursor-pointer'
-              : 'bg-[#8FA3B8] text-white cursor-not-allowed'
+              : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
           }`}
         >
-          <Sparkles className="w-4 h-4" />
-          <span>Generate my commute</span>
+          <span>
+            {isLoading
+              ? 'Finding route...'
+              : isEmpty
+              ? 'Try again'
+              : 'Generate Commute Route'}
+          </span>
         </button>
       </form>
 
       {/* Divider */}
       <div className="border-t border-slate-100 my-6" />
 
-      {/* Output Area: Guided Placeholder vs. Generated Route */}
-      {!generatedPlan ? (
-        <div className="bg-[#EEF5FC] rounded-2xl px-6 py-11 text-center">
+      {/* Output Area: Loading, Unavailable/Empty, Guided Placeholder, or Grounded 3-Step Route */}
+      {isLoading ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="bg-[#EEF5FC] rounded-xl px-6 py-9 text-center"
+        >
           <h3 className="text-base sm:text-lg font-bold text-[#0A2E52]">
-            Let&rsquo;s plan your way to {shortName}
+            Finding your route to {shortName}
           </h3>
-          <p className="text-xs sm:text-sm text-slate-500 mt-2 mb-5 max-w-sm mx-auto leading-relaxed">
-            Choose a starting point above, then select your commute preference.
-            Your route will appear here.
+          <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-md mx-auto leading-relaxed">
+            Checking ferry stations and local transfers from{' '}
+            {searchedOrigin || origin.trim()}.
+          </p>
+
+          <div className="w-full max-w-xs mx-auto h-1.5 bg-slate-200/90 rounded-full overflow-hidden mt-5 mb-5">
+            <div
+              style={{ width: `${loadingProgress}%` }}
+              className="h-full bg-[#0A2E52] rounded-full transition-all duration-700 ease-out"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCancelRequest}
+            className="px-5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-600 shadow-2xs transition-colors cursor-pointer"
+          >
+            Cancel request
+          </button>
+
+          <p className="text-xs text-slate-500 mt-3.5">
+            Your starting point and preferences will be kept.
+          </p>
+        </div>
+      ) : isEmpty ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="bg-[#EEF5FC] rounded-xl px-6 py-9 text-center"
+        >
+          <h3 className="text-base sm:text-lg font-bold text-[#0A2E52]">
+            No route available right now
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-md mx-auto leading-relaxed">
+            We couldn&rsquo;t verify a route from{' '}
+            {searchedOrigin || origin.trim()} to {shortName}. Try another
+            starting point in Metro Manila or Rizal.
+          </p>
+
+          <button
+            type="button"
+            onClick={handleChangeStartingPoint}
+            className="mt-5 px-5 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-600 shadow-2xs transition-colors cursor-pointer"
+          >
+            Change starting point
+          </button>
+
+          <p className="text-xs text-slate-500 mt-3.5">
+            Schedules and stops can change. Confirm travel details with station
+            staff.
+          </p>
+        </div>
+      ) : status !== 'success' || !generatedPlan ? (
+        <div className="bg-[#EEF5FC] rounded-xl px-6 py-9 text-center">
+          <h3 className="text-base sm:text-lg font-bold text-[#0A2E52]">
+            Route &amp; Fare Estimator to {shortName}
+          </h3>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1.5 mb-4 max-w-md mx-auto leading-relaxed">
+            Enter a starting point above or select a popular hub to view a
+            3-step transfer guide and fare estimate.
           </p>
           <ol className="text-xs text-slate-500 space-y-1">
-            <li>1. Set your starting point</li>
-            <li>2. Choose ferry or jeepney / tricycle</li>
-            <li>3. Generate your commute</li>
+            <li>1. Enter your starting point (e.g., MRT Shaw Crossing)</li>
+            <li>2. Choose Pasig River Ferry or Jeepney / Tricycle</li>
+            <li>3. Generate your 3-step commute &amp; fare estimate</li>
           </ol>
         </div>
       ) : (
-        <div className="bg-[#F8FAFC] rounded-2xl border border-slate-200/90 p-5 sm:p-6">
+        <div className="bg-[#F8FAFC] rounded-xl border border-slate-200/90 p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-2 pb-4 mb-4 border-b border-slate-200/80">
             <div>
               <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#EEF4F9] text-[11px] font-semibold text-[#1D5B96] mb-1.5">
-                {preference}
+                {generatedPlan.corridorBadge}
               </span>
               <h3 className="text-sm sm:text-base font-bold text-[#0A2E52]">
-                {generatedPlan.title}
+                {generatedPlan.bestMode}
               </h3>
             </div>
 
@@ -321,11 +528,12 @@ export default function CommutePlannerCard({ spot }) {
 
           <div className="pt-3 border-t border-slate-200/70 flex items-center justify-between gap-3">
             <p className="text-[11px] text-slate-400">
-              Fares and travel times are estimates—confirm before boarding.
+              Grounded in MMDA Pasig Ferry &amp; Pasig Palengke / Crossing
+              routes.
             </p>
             <button
               type="button"
-              onClick={() => setGeneratedPlan(null)}
+              onClick={handleReset}
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#0A2E52] hover:underline shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -334,6 +542,6 @@ export default function CommutePlannerCard({ spot }) {
           </div>
         </div>
       )}
-    </aside>
+    </div>
   );
 }

@@ -52,7 +52,7 @@ export const QUICK_ORIGINS = [
  * Retrieves verified spot attributes (ferry_guide, jeepney_guide, nearest_ferry_station,
  * barangay, address) and grounds them against Pasig's 4 MMDA Ferry stations and major hubs.
  */
-export function generateGroundedSakayRoute({ spot, origin, mode, preference }) {
+export function generateGroundedSakayRoute({ spot, origin, mode }) {
   const cleanOrigin = (origin || 'MRT Shaw Crossing').trim();
   const lower = cleanOrigin.toLowerCase();
 
@@ -67,16 +67,14 @@ export function generateGroundedSakayRoute({ spot, origin, mode, preference }) {
     : `Brgy. ${barangay}`;
   const destinationName = spot?.name || 'your destination';
 
-  // Extract grounded last-mile context from spot's verified guide if available
   const groundedFerryNote = spot?.ferry_guide
     ? spot.ferry_guide
-    : `Disembark at ${station} and take a local tricycle or short walk to ${destinationName} in Brgy. ${barangay}.`;
+    : `From ${station}, connect via a short local tricycle or Pasig Palengke jeepney ride to ${destinationName} in Brgy. ${barangay} (₱13–₱20).`;
 
   const groundedJeepNote = spot?.jeepney_guide
     ? spot.jeepney_guide
     : `Ride a Pasig Palengke jeepney (₱13–₱15) and transfer to a neighborhood tricycle to ${streetLandmark} (₱15–₱25).`;
 
-  // 1. Pasig River Ferry Mode (or Ferry-origin queries like Guadalupe / Escolta)
   const isFerryOrigin =
     lower.includes('guadalupe') ||
     lower.includes('escolta') ||
@@ -85,31 +83,26 @@ export function generateGroundedSakayRoute({ spot, origin, mode, preference }) {
     lower.includes('pup') ||
     lower.includes('sta. mesa');
 
+  // 1. Pasig River Ferry Mode
   if (mode === 'ferry' || isFerryOrigin) {
-    const boardingTerminal = lower.includes('escolta') || lower.includes('lawton')
-      ? 'Escolta / Lawton MMDA Ferry Terminal'
-      : lower.includes('guadalupe')
-      ? 'Guadalupe MMDA Ferry Station'
-      : `nearest MMDA Pasig River Ferry station (e.g., Guadalupe or Pinagbuhatan)`;
-
-    const step3 =
-      preference === 'Shorter walks'
-        ? `From ${station}, hire a local tricycle straight to the entrance of ${destinationName} (${streetLandmark}) for minimal walking (₱15–₱20).`
-        : preference === 'Fewer transfers'
-        ? `Exit ${station} and follow the verified ferry connection: ${groundedFerryNote}`
-        : `From ${station} (bypassing C5/Ortigas traffic), connect via local tricycle or Pasig Palengke jeepney to ${destinationName} in Brgy. ${barangay}.`;
+    const boardingTerminal =
+      lower.includes('escolta') || lower.includes('lawton')
+        ? 'Escolta / Lawton MMDA Ferry Terminal'
+        : lower.includes('guadalupe')
+        ? 'Guadalupe MMDA Ferry Station'
+        : 'nearest MMDA Pasig River Ferry station (e.g., Guadalupe or Pinagbuhatan)';
 
     return {
       bestMode: isFerryAccessible
         ? `MMDA Pasig River Ferry (${station})`
         : `Ferry to ${station} + Tricycle`,
       fare: 'Free Ferry + ₱13–₱20',
-      duration: preference === 'Fewer transfers' ? '~30 mins' : '~25 mins',
+      duration: '~25 mins',
       corridorBadge: 'C5 / Ortigas Traffic-Free Bypass',
       steps: [
         `From ${cleanOrigin}, head to the ${boardingTerminal} and present a valid ID for a free MMDA Ferry boarding pass (Mon–Sat, 7:00 AM – 5:30 PM).`,
         `Ride the Pasig River Ferry and disembark at ${station} (one of Pasig's four river terminals: Maybunga, San Joaquin, Kalawaan, or Pinagbuhatan).`,
-        step3,
+        groundedFerryNote,
       ],
     };
   }
@@ -122,11 +115,9 @@ export function generateGroundedSakayRoute({ spot, origin, mode, preference }) {
       duration: '~25 mins',
       corridorBadge: 'MRT Shaw Blvd / Crossing Corridor',
       steps: [
-        `Head to the Pasig Palengke jeepney terminal at MRT Shaw Blvd / Crossing.`,
-        `Board a Pasig Palengke jeepney along Shaw Boulevard (₱15 regular fare).`,
-        preference === 'Shorter walks'
-          ? `Alight near ${streetLandmark} and take a neighborhood tricycle directly to ${destinationName} (₱15).`
-          : `Alight at ${streetLandmark} in Brgy. ${barangay} and walk 2–3 minutes to ${destinationName}.`,
+        'Head to the Pasig Palengke jeepney terminal at MRT Shaw Blvd / Crossing.',
+        'Board a Pasig Palengke jeepney along Shaw Boulevard (₱15 regular fare).',
+        `Alight at ${streetLandmark} in Brgy. ${barangay} and walk 2–3 minutes (or take a ₱15 tricycle) to ${destinationName}.`,
       ],
     };
   }
@@ -139,8 +130,8 @@ export function generateGroundedSakayRoute({ spot, origin, mode, preference }) {
       duration: '~30 mins',
       corridorBadge: 'Boni – Shaw Blvd – Pasig Palengke',
       steps: [
-        `From RTU Boni / Mandaluyong, ride a jeepney bound for MRT Shaw Blvd / Crossing (₱13).`,
-        `Transfer to a Pasig Palengke jeepney along Shaw Boulevard heading into Pasig City (₱15).`,
+        'From RTU Boni / Mandaluyong, ride a jeepney bound for MRT Shaw Blvd / Crossing (₱13).',
+        'Transfer to a Pasig Palengke jeepney along Shaw Boulevard heading into Pasig City (₱15).',
         `Alight near ${streetLandmark} in Brgy. ${barangay} and walk or take a quick tricycle to ${destinationName}.`,
       ],
     };
@@ -163,7 +154,7 @@ export function generateGroundedSakayRoute({ spot, origin, mode, preference }) {
     };
   }
 
-  // 5. Custom Origin Fallback (Grounded in Spot's Verified Jeepney Guide)
+  // 5. Custom Origin Fallback
   return {
     bestMode: isFerryAccessible
       ? `Jeepney / Ferry via ${station}`
