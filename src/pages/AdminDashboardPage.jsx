@@ -37,6 +37,7 @@ const EMPTY_SPOT = {
   spot_id: null,
   name: '',
   barangay: '',
+  address: '',
   category: 'Heritage & Culture',
   entrance_fee: '',
   operating_hours: '',
@@ -294,6 +295,7 @@ export default function AdminDashboardPage() {
           spotUpdate: {
             name: spotForm.name,
             barangay: spotForm.barangay,
+            address: spotForm.address || null,
             category: spotForm.category,
             entrance_fee: entranceFee,
             operating_hours: operatingHours,
@@ -890,6 +892,21 @@ export default function AdminDashboardPage() {
                       barangay: event.target.value,
                     }))
                   }
+                  className={fieldClassName}
+                />
+              </label>
+              <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                Address
+                <input
+                  maxLength={255}
+                  value={spotForm.address || ''}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      address: event.target.value,
+                    }))
+                  }
+                  placeholder="Street or landmark address, if known"
                   className={fieldClassName}
                 />
               </label>

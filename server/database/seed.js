@@ -6,12 +6,13 @@ try {
   for (const spot of PASIG_SPOTS) {
     await pool.execute(
       `INSERT IGNORE INTO tourist_spots
-       (id, name, barangay, category, entrance_fee, operating_hours, description, status, image_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, name, barangay, address, category, entrance_fee, operating_hours, description, status, image_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         spot.spot_id,
         spot.name,
         spot.barangay,
+        spot.address || null,
         spot.category,
         Number(spot.entrance_fee) || 0,
         spot.operating_hours || '',

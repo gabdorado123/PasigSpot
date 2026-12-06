@@ -96,6 +96,7 @@ function establishSession(req, user) {
 function getSpotInput(body) {
   const name = String(body.name || '').trim();
   const barangay = String(body.barangay || '').trim();
+  const address = String(body.address || '').trim();
   const category = String(body.category || '').trim();
   const fee =
     body.entrance_fee === '' || body.entrance_fee == null
@@ -122,6 +123,7 @@ function getSpotInput(body) {
   }
   if (
     closedReason.length > 500 ||
+    address.length > 255 ||
     contactPhone.length > 40 ||
     contactEmail.length > 254 ||
     facebookUrl.length > 512 ||
@@ -150,6 +152,7 @@ function getSpotInput(body) {
   return {
     name,
     barangay,
+    address: address || null,
     category,
     entrance_fee: fee,
     operating_hours: String(body.operating_hours || '').trim(),
@@ -164,7 +167,7 @@ function getSpotInput(body) {
 }
 
 const spotSelect = `
-  SELECT s.id AS spot_id, s.name, s.barangay, s.category, s.entrance_fee,
+  SELECT s.id AS spot_id, s.name, s.barangay, s.address, s.category, s.entrance_fee,
          s.operating_hours, s.description, s.status, s.image_url,
          s.closed_reason, s.contact_phone, s.facebook_url, s.contact_email,
          COALESCE((
@@ -557,12 +560,13 @@ app.post(
       await connection.beginTransaction();
       const [result] = await connection.execute(
         `INSERT INTO tourist_spots
-         (name, barangay, category, entrance_fee, operating_hours, description,
+         (name, barangay, address, category, entrance_fee, operating_hours, description,
           status, image_url, closed_reason, contact_phone, facebook_url, contact_email)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           spot.name,
           spot.barangay,
+          spot.address,
           spot.category,
           spot.entrance_fee,
           spot.operating_hours,
@@ -610,13 +614,14 @@ app.put(
       if (!existingSpots.length) fail(404, 'Tourist spot not found.');
       await connection.execute(
         `UPDATE tourist_spots
-         SET name = ?, barangay = ?, category = ?, entrance_fee = ?,
+         SET name = ?, barangay = ?, address = ?, category = ?, entrance_fee = ?,
              operating_hours = ?, description = ?, status = ?, image_url = ?,
              closed_reason = ?, contact_phone = ?, facebook_url = ?, contact_email = ?
          WHERE id = ?`,
         [
           spot.name,
           spot.barangay,
+          spot.address,
           spot.category,
           spot.entrance_fee,
           spot.operating_hours,
@@ -759,6 +764,7 @@ app.patch(
         const allowed = [
           'name',
           'barangay',
+          'address',
           'category',
           'entrance_fee',
           'operating_hours',
@@ -790,7 +796,7 @@ app.patch(
             return [field, value];
           }
           if (
-            ['image_url', 'closed_reason', 'contact_phone', 'facebook_url', 'contact_email'].includes(field) &&
+            ['address', 'image_url', 'closed_reason', 'contact_phone', 'facebook_url', 'contact_email'].includes(field) &&
             value == null
           ) {
             return [field, null];
@@ -805,6 +811,7 @@ app.patch(
           const maxLengths = {
             name: 180,
             barangay: 120,
+            address: 255,
             category: 100,
             operating_hours: 180,
             closed_reason: 500,

@@ -102,7 +102,7 @@ export default function SpotDetailsPage({
                 </h1>
                 <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-slate-500">
                   <MapPin className="h-4 w-4" />
-                  Barangay {spot.barangay}
+                  {spot.address || `Barangay ${spot.barangay}, Pasig City`}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">

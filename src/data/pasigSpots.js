@@ -4,6 +4,7 @@ export const PASIG_SPOTS = [
     name: 'Maybunga Rainforest Park (RAVE)',
     category: 'Nature & Parks',
     barangay: 'Maybunga',
+    address: 'Francisco Legaspi Street, Barangay Maybunga, Pasig City',
     entrance_fee: 0,
     operating_hours: 'Mon to Fri | 9:00 AM - 5:00 PM',
     description:
@@ -16,6 +17,7 @@ export const PASIG_SPOTS = [
     name: 'Pasig City Museum',
     category: 'Heritage & Culture',
     barangay: 'San Jose',
+    address: 'P. Burgos Street corner Plaza Rizal, Barangay San Jose, Pasig City',
     entrance_fee: 0,
     operating_hours: '8:00 AM – 5:00 PM (Tue–Sun)',
     description:

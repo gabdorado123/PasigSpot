@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { pool } from './db.js';
 
 const columns = [
+  ['address', 'VARCHAR(255) NULL'],
   ['closed_reason', 'VARCHAR(500) NULL'],
   ['contact_phone', 'VARCHAR(40) NULL'],
   ['facebook_url', 'VARCHAR(512) NULL'],
@@ -24,6 +25,25 @@ try {
       );
     }
   }
+
+  await pool.execute(
+    `UPDATE tourist_spots
+     SET address = ?
+     WHERE (address IS NULL OR address = '')
+       AND name IN (?, ?)`,
+    [
+      'Francisco Legaspi Street, Barangay Maybunga, Pasig City',
+      'Rainforest Adventure Experience (RAVE)',
+      'Maybunga Rainforest Park (RAVE)',
+    ]
+  );
+  await pool.execute(
+    `UPDATE tourist_spots
+     SET address = ?
+     WHERE (address IS NULL OR address = '')
+       AND name = 'Pasig City Museum'`,
+    ['P. Burgos Street corner Plaza Rizal, Barangay San Jose, Pasig City']
+  );
 
   const [feeColumns] = await pool.query(
     `SELECT IS_NULLABLE

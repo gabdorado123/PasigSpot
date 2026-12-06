@@ -5,11 +5,12 @@
 -- status were not independently verified; keep them unlisted until confirmed.
 
 INSERT INTO tourist_spots
-  (name, barangay, category, entrance_fee, operating_hours, description, status,
+  (name, barangay, address, category, entrance_fee, operating_hours, description, status,
    image_url, closed_reason, contact_phone, facebook_url, contact_email)
 SELECT
   'Rainforest Adventure Experience (RAVE)',
   'Maybunga',
+  'Francisco Legaspi Street, Barangay Maybunga, Pasig City',
   'Nature & Parks',
   NULL,
   '',
@@ -27,11 +28,12 @@ WHERE NOT EXISTS (
 );
 
 INSERT INTO tourist_spots
-  (name, barangay, category, entrance_fee, operating_hours, description, status,
+  (name, barangay, address, category, entrance_fee, operating_hours, description, status,
    image_url, closed_reason, contact_phone, facebook_url, contact_email)
 SELECT
   'Pasig City Museum',
   'San Jose',
+  'P. Burgos Street corner Plaza Rizal, Barangay San Jose, Pasig City',
   'Heritage & Culture',
   NULL,
   '',

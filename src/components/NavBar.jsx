@@ -40,8 +40,6 @@ export default function Navbar({
           {isAdminPage ? (
             <Link
               to="/explore"
-              target="_blank"
-              rel="noreferrer"
               className={linkClass('/explore')}
             >
               <Compass className="h-4 w-4" />
