@@ -1,16 +1,27 @@
-# React + Vite
+# PasigSpot
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+PasigSpot is a tourist spot directory and bookmarking system for Pasig City. Visitors can search and filter spots, view details, save bookmarks, write reviews, and report inaccurate information. Administrators manage spot records, review user feedback, and process visitor reports.
 
-Currently, two official plugins are available:
+## Project structure
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `src/api`, `src/components`, `src/context`, `src/data`, and `src/pages` separate frontend responsibilities.
+- `public/images` contains the logo, cityscape, and bundled spot photos.
+- `server/index.js` runs the API, `server/database` contains database scripts and schema, and `server/uploads` stores uploaded images.
 
-## React Compiler
+## Local development with XAMPP
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. Start **MySQL** from the XAMPP Control Panel.
+2. Open phpMyAdmin and import `server/database/schema.sql`.
+3. Copy `.env.example` to `.env`. Match `DB_PORT`, `DB_USER`, and `DB_PASSWORD` to your XAMPP configuration. This machine's XAMPP uses port `8111`. Replace `SESSION_SECRET` with a random string of at least 32 characters.
+4. Run `npm run db:migrate` to add or update columns on an existing database.
+5. In one terminal, run `npm run db:seed` to add the sample Pasig spots.
+6. Optionally import `server/attractions.sql` to add Rainforest Adventure Experience and Pasig City Museum. Their unverified hours, fees, and status are deliberately left blank/unverified.
+7. In a second terminal, run `npm run dev:server`.
+8. In a third terminal, run `npm run dev` and open the Vite URL.
+9. Create an administrator with `npm run admin:create -- "Admin Name" admin@example.com "a-password-with-8-characters"`.
 
-## Expanding the Oxlint configuration
+The Vite development server proxies `/api` requests to the Node API on port 3001. User accounts, spots, bookmarks, reviews, and reports are stored in MariaDB/MySQL. Sessions use HTTP-only cookies; passwords are hashed with bcrypt.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Administrators can upload a spot cover image and up to 12 gallery images (PNG, JPEG, or WebP, up to 5 MB each). Gallery photos appear before visitor reviews and can be enlarged. Uploaded files are stored under `server/uploads/`.
+
+The app does not connect to external map, booking, or payment services. XAMPP's local MySQL server must be running for API-backed pages to load or save data.

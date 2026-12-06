@@ -1,51 +1,29 @@
-import { useState, useMemo, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  LayoutGrid,
+  Flag,
   MapPin,
-  Ship,
   MessageSquare,
+  Pencil,
   Plus,
   Search,
-  Pencil,
   Trash2,
-  RotateCcw,
-  ExternalLink,
-  CheckCircle2,
-  AlertTriangle,
   X,
-  Star,
-  Radio,
-  Lock,
-  Unlock,
-  Image as ImageIcon,
-  Loader2,
-  SlidersHorizontal,
-  Flag,
-  Play,
-  ChevronLeft,
-  ChevronRight,
+  ImagePlus,
 } from 'lucide-react';
-import SpotImage from '../components/SpotImage';
-import PasigCityscapeBanner from '../components/PasigCityscapeBanner';
 import ConfirmModal from '../components/ConfirmModal';
+import PasigCityscapeBanner from '../components/PasigCityscapeBanner';
 import { useToast } from '../context/useToast';
 import {
-  usePasigSpots,
-  useFerryAdvisory,
-  usePasigReports,
-  saveSpot,
-  toggleSpotStatus,
   deleteSpot,
-  resetSpotsToDefault,
-  updateFerryAdvisory,
-  updateReportStatus,
-  deleteReport,
+  saveSpot,
+  uploadSpotImage,
+  updateReport,
+  usePasigReports,
+  usePasigSpots,
 } from '../data/pasigSpotsStore';
 import {
-  getAllReviewsForAdmin,
   deleteSpotReview,
-  REVIEWS_EVENT,
+  getAllReviewsForAdmin,
 } from '../data/pasigReviewsData';
 
 const CATEGORIES = [
@@ -55,3032 +33,1226 @@ const CATEGORIES = [
   'Religious',
 ];
 
-const FERRY_STATIONS = [
-  'Maybunga Ferry Terminal',
-  'San Joaquin Station',
-  'Kalawaan Station',
-  'Pinagbuhatan Station',
+const EMPTY_SPOT = {
+  spot_id: null,
+  name: '',
+  barangay: '',
+  category: 'Heritage & Culture',
+  entrance_fee: '',
+  operating_hours: '',
+  description: '',
+  status: 'Open',
+  image_url: '',
+  gallery_urls: [],
+  closed_reason: '',
+  contact_phone: '',
+  facebook_url: '',
+  contact_email: '',
+};
+
+const WEEKDAYS = [
+  { value: 'Mon', label: 'Mon' },
+  { value: 'Tue', label: 'Tue' },
+  { value: 'Wed', label: 'Wed' },
+  { value: 'Thu', label: 'Thu' },
+  { value: 'Fri', label: 'Fri' },
+  { value: 'Sat', label: 'Sat' },
+  { value: 'Sun', label: 'Sun' },
 ];
+const MAX_GALLERY_IMAGES = 12;
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
-const ADVISORY_PRESETS = [
-  {
-    label: 'Regular Service',
-    status: 'Operating',
-    headline:
-      'Live Ferry Advisory: MMDA Pasig River Ferry Operating (7:00 AM – 5:30 PM, Mon–Sat • Free Ride with Valid ID)',
-  },
-  {
-    label: 'Weather / River Advisory',
-    status: 'Limited Service',
-    headline:
-      'Ferry Advisory: Limited trips between Pinagbuhatan and Guadalupe due to Pasig River water hyacinth / weather monitoring.',
-  },
-  {
-    label: 'Sunday / Holiday Notice',
-    status: 'Suspended',
-    headline:
-      'Ferry Notice: No Pasig River Ferry operations today (Sunday / Regular Holiday). Jeepney and tricycle routes remain active.',
-  },
-];
+const fieldClassName =
+  'mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-[#0A2E52] focus:outline-none focus:ring-2 focus:ring-[#0A2E52]/10';
 
-const PASIG_AI_KNOWLEDGE_BASE = [
-  {
-    keywords: ['capitol commons', 'estancia'],
-    name: 'Capitol Commons Park',
-    category: 'Nature & Parks',
-    barangay: 'Oranbo',
-    address: 'Meralco Ave. cor. Shaw Blvd., Brgy. Oranbo, Pasig City',
-    operating_hours: '6:00 AM – 10:00 PM (Daily)',
-    entrance_fee: 0,
-    entrance_fee_label: 'Free',
-    is_ferry_accessible: 0,
-    nearest_ferry_station: 'San Joaquin Station',
-    tagline:
-      'Pet-friendly urban park and lifestyle lawn in the heart of Ortigas-Pasig',
-    description:
-      'Capitol Commons Park is an expansive, landscaped open green space surrounded by Estancia Mall and dining promenades in Barangay Oranbo. Popular for morning jogs, weekend picnics, and pet walks.',
-    highlightsText:
-      'Open Lawn, Pet-Friendly Grounds, Estancia Dining Promenade, Weekend Pop-Ups',
-    ferry_guide:
-      'Not directly along the river; alight at Guadalupe Ferry Station and take an EDSA/Shaw jeepney to Capitol Commons.',
-    jeepney_guide:
-      'From MRT-3 Shaw Boulevard Station, walk 8 minutes east along Shaw Blvd. or ride any Pasig Palengke / Binangonan jeepney and alight at Capitol Commons. Fare: ₱13.',
-  },
-  {
-    keywords: ['revolving tower', 'mutya ng pasig'],
-    name: 'Pasig Revolving Tower',
-    category: 'Heritage & Culture',
-    barangay: 'San Jose',
-    address: 'Market Ave., Brgy. San Jose, Pasig City',
-    operating_hours: '8:00 AM – 8:00 PM (Tue–Sun)',
-    entrance_fee: 0,
-    entrance_fee_label: 'Free',
-    is_ferry_accessible: 1,
-    nearest_ferry_station: 'San Joaquin Station',
-    tagline: 'Iconic 12-storey 1970s landmark offering panoramic views of Pasig',
-    description:
-      'Built in 1974 near the Pasig Public Market, the Pasig Revolving Tower is a modernist civic landmark housing government offices, exhibit spaces, and an upper viewing deck overlooking the city skyline.',
-    highlightsText:
-      'Panoramic Viewing Deck, Modernist Architecture, Civic Gallery, Near Pasig Palengke',
-    ferry_guide:
-      'Alight at San Joaquin Ferry Station, then ride a Pasig Palengke jeepney along M. Concepcion Ave. directly to Market Ave. Fare: ₱13.',
-    jeepney_guide:
-      'From MRT-3 Shaw Crossing or Quiapo, take a Pasig Palengke jeepney and get off right beside the Pasig Revolving Tower on Market Ave. Fare: ₱15.',
-  },
-  {
-    keywords: ['arcovia'],
-    name: 'Arcovia City',
-    category: 'Food & Lifestyle',
-    barangay: 'Ugong',
-    address: 'E. Rodriguez Jr. Ave. (C-5), Brgy. Ugong, Pasig City',
-    operating_hours: '10:00 AM – 10:00 PM (Daily)',
-    entrance_fee: 0,
-    entrance_fee_label: 'Free',
-    is_ferry_accessible: 0,
-    nearest_ferry_station: 'Maybunga Ferry Terminal',
-    tagline:
-      'C-5 lifestyle township featuring the towering Arco de Emperador monument',
-    description:
-      'Arcovia City is a contemporary mixed-use township along C-5 in Barangay Ugong, anchored by the 18-meter bronze Arco de Emperador arch, tree-lined dining strips, and open plazas.',
-    highlightsText:
-      'Arco de Emperador Monument, Alfresco Dining Strip, Open Pedestrian Plazas, Pet-Friendly Walkways',
-    ferry_guide:
-      'Alight at Maybunga Ferry Terminal, then take a tricycle or jeepney toward C-5 Ugong / Arcovia City.',
-    jeepney_guide:
-      'From MRT-3 Ortigas or Shaw, ride a Rosario / Eastwood jeepney or C-5 bus and alight at Arcovia City along E. Rodriguez Jr. Ave. Fare: ₱15.',
-  },
-  {
-    keywords: ['bridgetowne', 'victor'],
-    name: 'Bridgetowne Destination Estate',
-    category: 'Food & Lifestyle',
-    barangay: 'Rosario',
-    address: 'C-5 Road cor. Ortigas Ave. Ext., Brgy. Rosario, Pasig City',
-    operating_hours: '6:00 AM – 11:00 PM (Daily)',
-    entrance_fee: 0,
-    entrance_fee_label: 'Free',
-    is_ferry_accessible: 0,
-    nearest_ferry_station: 'Maybunga Ferry Terminal',
-    tagline:
-      'Riverside estate home to The Victor sculpture and an iconic bridge',
-    description:
-      'Spanning Pasig and Quezon City along C-5 and the Marikina River, Bridgetowne features open parks, lifestyle malls, and The Victor—a 60-meter perforated steel art installation.',
-    highlightsText:
-      'The Victor Monument, Bridgetowne Iconic Bridge, Central Park Lawn, Riverside Walk',
-    ferry_guide:
-      'Alight at Maybunga Ferry Terminal, then take a jeepney heading to Rosario Junction and transfer to a C-5 Libis jeepney.',
-    jeepney_guide:
-      'From MRT-3 Ortigas or Cubao, take a Rosario / C-5 jeepney and alight at Bridgetowne along C-5 Road. Fare: ₱15.',
-  },
-  {
-    keywords: ['ortigas park', 'emerald'],
-    name: 'Ortigas Park',
-    category: 'Nature & Parks',
-    barangay: 'San Antonio',
-    address:
-      'F. Ortigas Jr. Rd. cor. Julia Vargas Ave., Brgy. San Antonio, Pasig City',
-    operating_hours: '6:00 AM – 9:00 PM (Daily)',
-    entrance_fee: 0,
-    entrance_fee_label: 'Free',
-    is_ferry_accessible: 0,
-    nearest_ferry_station: 'San Joaquin Station',
-    tagline: 'Shaded pocket park and jogging loop in the Ortigas business district',
-    description:
-      'Ortigas Park provides a calm, tree-canopied refuge amid high-rise towers in Barangay San Antonio, featuring paved walking paths, benches, and weekend community fitness sessions.',
-    highlightsText:
-      'Shaded Walking Loop, Outdoor Seating, Central Ortigas Location, Weekend Fitness',
-    ferry_guide:
-      'Alight at Guadalupe Ferry Station and take a short jeepney or MRT ride to Ortigas / Shaw, then walk to Julia Vargas Ave.',
-    jeepney_guide:
-      'From MRT-3 Ortigas or Shaw Boulevard Station, walk 10 minutes via Julia Vargas Ave. or F. Ortigas Jr. Rd. (Emerald Ave.).',
-  },
-  {
-    keywords: ['lopez museum', 'lopez memorial'],
-    name: 'Lopez Museum and Library',
-    category: 'Heritage & Culture',
-    barangay: 'San Antonio',
-    address: 'Exchange Rd. cor. Meralco Ave., Brgy. San Antonio, Pasig City',
-    operating_hours: '9:00 AM – 5:00 PM (Mon–Sat)',
-    entrance_fee: 100,
-    entrance_fee_label: '₱100 General | ₱80 Students/Seniors',
-    is_ferry_accessible: 0,
-    nearest_ferry_station: 'San Joaquin Station',
-    tagline:
-      'Private museum safeguarding Juan Luna, Hidalgo works, and Filipiniana',
-    description:
-      'Founded in 1960, the Lopez Museum and Library preserves rare 19th-century Philippine paintings by Juan Luna and Félix Resurrección Hidalgo alongside historical maps and Filipiniana archives.',
-    highlightsText:
-      'Luna & Hidalgo Masterworks, Rare Filipiniana Library, Rotating Contemporary Exhibitions',
-    ferry_guide:
-      'Alight at Guadalupe Ferry Station and take a jeepney or MRT to Shaw Boulevard, then walk toward Meralco Ave.',
-    jeepney_guide:
-      'From MRT-3 Shaw Boulevard Station, ride a Pasig / Tanay jeepney to Meralco Ave. and walk to Exchange Road. Fare: ₱13.',
-  },
-  {
-    keywords: ['santa clara', 'montefalco', 'caniogan'],
-    name: 'Santa Clara de Montefalco Parish',
-    category: 'Religious',
-    barangay: 'Caniogan',
-    address: 'C. Raymundo Ave., Brgy. Caniogan, Pasig City',
-    operating_hours: '6:00 AM – 8:00 PM (Daily)',
-    entrance_fee: 0,
-    entrance_fee_label: 'Free',
-    is_ferry_accessible: 1,
-    nearest_ferry_station: 'Maybunga Ferry Terminal',
-    tagline: 'Historic Caniogan parish church along C. Raymundo Avenue',
-    description:
-      'Serving Barangay Caniogan and neighboring communities, Santa Clara de Montefalco Parish is known for its welcoming sanctuary, quiet prayer courtyard, and active parish feast celebrations.',
-    highlightsText:
-      'Main Sanctuary, Adoration Chapel, Parish Courtyard, Annual August Fiesta',
-    ferry_guide:
-      'Alight at Maybunga Ferry Terminal, then take a jeepney or tricycle along C. Raymundo Ave. toward Caniogan. Fare: ₱13.',
-    jeepney_guide:
-      'From Pasig Palengke or MRT Shaw, ride a Marikina / Ligaya jeepney passing C. Raymundo Ave. and alight at Caniogan Church. Fare: ₱15.',
-  },
-];
-
-function getCategoryTheme(category) {
-  if (category === 'Nature & Parks') return 'park';
-  if (category === 'Religious') return 'church';
-  if (category === 'Food & Lifestyle') return 'food';
-  return 'heritage';
+function formatFee(value) {
+  if (value == null || value === '') return 'Not listed';
+  return Number(value) > 0 ? `₱${Number(value).toFixed(2)}` : 'Free';
 }
 
-function inferCategoryFromText(text) {
-  const lower = text.toLowerCase();
-  if (/(church|parish|cathedral|chapel|shrine|basilica)/.test(lower)) {
-    return 'Religious';
-  }
-  if (
-    /(park|garden|plaza|nature|forest|rave|eco|lagoon|riverwalk)/.test(lower)
-  ) {
-    return 'Nature & Parks';
-  }
-  if (
-    /(food|mall|cafe|restaurant|market|palengke|kapitolyo|commons|estate|strip)/.test(
-      lower
-    )
-  ) {
-    return 'Food & Lifestyle';
-  }
-  return 'Heritage & Culture';
+function to24HourTime(value) {
+  const match = value.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  if (!match) return '';
+  let hour = Number(match[1]) % 12;
+  if (match[3].toUpperCase() === 'PM') hour += 12;
+  return `${String(hour).padStart(2, '0')}:${match[2]}`;
 }
 
-function extractBarangayFromAddress(addressText) {
-  const match = addressText.match(
-    /(?:Brgy\.?|Barangay)\s+([A-Za-z0-9\s-]+?)(?:,|$)/i
+function parseOperatingHours(value = '') {
+  if (/open\s*24\s*hours/i.test(value)) {
+    return { enabled: true, days: WEEKDAYS.map((day) => day.value), allDay: true, opensAt: '', closesAt: '' };
+  }
+  const times = value.match(
+    /(\d{1,2}:\d{2}\s*(?:AM|PM))\s*(?:-|–|to)\s*(\d{1,2}:\d{2}\s*(?:AM|PM))/i
   );
-  if (match && match[1]) return match[1].trim();
+  if (!times) {
+    return { enabled: false, days: [], allDay: false, opensAt: '', closesAt: '' };
+  }
 
-  const knownBarangays = [
-    'Maybunga',
-    'San Jose',
-    'San Nicolas',
-    'Kapitolyo',
-    'Oranbo',
-    'San Antonio',
-    'Ugong',
-    'Rosario',
-    'Caniogan',
-    'San Joaquin',
-    'Kalawaan',
-    'Pinagbuhatan',
-    'Bagong Ilog',
-    'Pineda',
-    'Manggahan',
-    'Santolan',
-    'Bambang',
-    'Malinao',
-    'Santa Cruz',
-    'Sumilang',
-    'Buting',
-  ];
-
-  const found = knownBarangays.find((b) =>
-    addressText.toLowerCase().includes(b.toLowerCase())
+  const dayText = value.replace(
+    /\d{1,2}:\d{2}\s*(?:AM|PM)/gi,
+    ''
   );
-  return found || 'San Jose';
-}
-
-function inferNearestFerry(barangay) {
-  const b = barangay.toLowerCase();
-  if (/(maybunga|rosario|ugong|caniogan|manggahan|santolan)/.test(b)) {
-    return { isFerry: 1, station: 'Maybunga Ferry Terminal' };
-  }
-  if (/(pinagbuhatan)/.test(b)) {
-    return { isFerry: 1, station: 'Pinagbuhatan Station' };
-  }
-  if (/(kalawaan)/.test(b)) {
-    return { isFerry: 1, station: 'Kalawaan Station' };
-  }
-  if (
-    /(san joaquin|san jose|san nicolas|malinao|bambang|sumilang|buting|kapitolyo|pineda|bagong ilog)/.test(
-      b
-    )
-  ) {
-    return { isFerry: 1, station: 'San Joaquin Station' };
-  }
-  return { isFerry: 0, station: 'San Joaquin Station' };
-}
-
-async function researchPasigSpotWithAI(spotName) {
-  const query = spotName.trim();
-  const lowerQuery = query.toLowerCase();
-
-  const matchedPreset = PASIG_AI_KNOWLEDGE_BASE.find((item) =>
-    item.keywords.some((kw) => lowerQuery.includes(kw))
+  let days = [];
+  const range = dayText.match(
+    /\b(mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:-|–|to|through)\s*(mon|tue|wed|thu|fri|sat|sun)\w*/i
   );
-
-  let wikiSummary = '';
-  let osmAddress = '';
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 3500);
-
-  try {
-    const wikiTitle = encodeURIComponent(query.replace(/\s+/g, '_'));
-
-    const [wikiRes, osmRes] = await Promise.allSettled([
-      fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${wikiTitle}`, {
-        signal: controller.signal,
-      }),
-      fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(
-          `${query}, Pasig City, Metro Manila`
-        )}`,
-        { signal: controller.signal }
-      ),
-    ]);
-
-    if (wikiRes.status === 'fulfilled' && wikiRes.value.ok) {
-      const wikiData = await wikiRes.value.json();
-      if (
-        wikiData &&
-        wikiData.extract &&
-        wikiData.type !== 'disambiguation' &&
-        (wikiData.extract.toLowerCase().includes('pasig') ||
-          wikiData.extract.toLowerCase().includes('manila') ||
-          wikiData.extract.toLowerCase().includes('philippines'))
-      ) {
-        wikiSummary = wikiData.extract.split('. ').slice(0, 2).join('. ').trim();
-        if (wikiSummary && !wikiSummary.endsWith('.')) wikiSummary += '.';
+  if (/daily|every day/i.test(dayText)) {
+    days = WEEKDAYS.map((day) => day.value);
+  } else if (range) {
+    const start = WEEKDAYS.findIndex((day) =>
+      day.value.toLowerCase().startsWith(range[1].slice(0, 3).toLowerCase())
+    );
+    const end = WEEKDAYS.findIndex((day) =>
+      day.value.toLowerCase().startsWith(range[2].slice(0, 3).toLowerCase())
+    );
+    if (start >= 0 && end >= 0) {
+      for (let index = start; ; index = (index + 1) % WEEKDAYS.length) {
+        days.push(WEEKDAYS[index].value);
+        if (index === end) break;
       }
     }
-
-    if (osmRes.status === 'fulfilled' && osmRes.value.ok) {
-      const osmData = await osmRes.value.json();
-      if (Array.isArray(osmData) && osmData[0]?.display_name) {
-        osmAddress = osmData[0].display_name
-          .split(',')
-          .slice(0, 3)
-          .map((s) => s.trim())
-          .join(', ');
-      }
-    }
-  } catch {
-    // Fallback cleanly to Pasig knowledge synthesis
-  } finally {
-    clearTimeout(timeoutId);
+  } else {
+    days = WEEKDAYS.filter((day) =>
+      new RegExp(`\\b${day.value}\\w*\\b`, 'i').test(dayText)
+    ).map((day) => day.value);
   }
 
-  if (matchedPreset) {
-    return {
-      ...matchedPreset,
-      name:
-        query.length >= matchedPreset.name.length ? query : matchedPreset.name,
-      description: wikiSummary || matchedPreset.description,
-      address: osmAddress ? `${osmAddress}, Pasig City` : matchedPreset.address,
-      sourceLabel: wikiSummary
-        ? 'Pasig AI + Wikipedia Research'
-        : 'Pasig AI Knowledge Base',
-    };
+  return {
+    enabled: true,
+    days: days.length ? days : WEEKDAYS.map((day) => day.value),
+    allDay: false,
+    opensAt: to24HourTime(times[1]),
+    closesAt: to24HourTime(times[2]),
+  };
+}
+
+function to12HourTime(value) {
+  const [hourText, minutes] = value.split(':');
+  const hour = Number(hourText);
+  const suffix = hour >= 12 ? 'PM' : 'AM';
+  return `${hour % 12 || 12}:${minutes} ${suffix}`;
+}
+
+function getImageFileError(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    return 'Choose a PNG, JPEG, or WebP image.';
   }
-
-  const category = inferCategoryFromText(`${query} ${wikiSummary}`);
-  const barangay = extractBarangayFromAddress(`${query} ${osmAddress}`);
-  const ferryInfo = inferNearestFerry(barangay);
-
-  const defaultHoursByCat = {
-    'Nature & Parks': '6:00 AM – 8:00 PM (Daily)',
-    'Heritage & Culture': '8:00 AM – 5:00 PM (Tue–Sun)',
-    'Food & Lifestyle': '10:00 AM – 10:00 PM (Daily)',
-    Religious: '6:00 AM – 7:30 PM (Daily)',
-  };
-
-  const defaultHighlightsByCat = {
-    'Nature & Parks': 'Landscaped Walkways, Open Green Space, Family Picnic Area',
-    'Heritage & Culture':
-      'Local Heritage Exhibits, Cultural Landmark, Guided Visits',
-    'Food & Lifestyle':
-      'Local Dining Spots, Pedestrian Promenade, Weekend Hangout',
-    Religious: 'Main Sanctuary, Prayer Courtyard, Community Parish Events',
-  };
-
-  return {
-    name: query,
-    category,
-    barangay,
-    address: osmAddress || `Brgy. ${barangay}, Pasig City`,
-    operating_hours: defaultHoursByCat[category],
-    entrance_fee: 0,
-    entrance_fee_label: 'Free',
-    is_ferry_accessible: ferryInfo.isFerry,
-    nearest_ferry_station: ferryInfo.station,
-    tagline: `Notable ${category.toLowerCase()} destination in Barangay ${barangay}, Pasig City`,
-    description:
-      wikiSummary ||
-      `${query} is a local ${category.toLowerCase()} spot situated in Barangay ${barangay}, Pasig City, welcoming residents and day-trippers exploring the city's neighborhoods.`,
-    highlightsText: defaultHighlightsByCat[category],
-    ferry_guide:
-      ferryInfo.isFerry === 1
-        ? `Alight at ${ferryInfo.station}, then take a short jeepney or tricycle ride to ${query} in Brgy. ${barangay}. Fare: ₱13.`
-        : `Alight at San Joaquin Station and connect via Pasig Palengke jeepney toward Brgy. ${barangay}.`,
-    jeepney_guide: `From MRT-3 Shaw Boulevard Crossing or Pasig Palengke, ride a jeepney bound for Brgy. ${barangay} and alight near ${query}. Fare: ₱13–₱15.`,
-    sourceLabel:
-      wikiSummary || osmAddress
-        ? 'Pasig AI + Web Research'
-        : 'Pasig AI Research',
-  };
-}
-
-function buildEmptyForm() {
-  return {
-    spot_id: null,
-    name: '',
-    tagline: '',
-    category: 'Heritage & Culture',
-    barangay: '',
-    address: '',
-    operating_hours: '8:00 AM – 5:00 PM (Tue–Sun)',
-    status: 'Open',
-    closure_note: '',
-    entrance_fee: 0,
-    entrance_fee_label: 'Free',
-    is_ferry_accessible: 1,
-    nearest_ferry_station: 'San Joaquin Station',
-    ferry_distance_note: '',
-    description: '',
-    highlightsText: '',
-    ferry_guide: '',
-    jeepney_guide: '',
-    contact_phone: '',
-    contact_email: '',
-    contact_facebook: '',
-    image_url: '',
-    gallery: [],
-  };
-}
-
-function spotToForm(spot) {
-  return {
-    spot_id: spot.spot_id,
-    name: spot.name || '',
-    tagline: spot.tagline || '',
-    category: spot.category || 'Heritage & Culture',
-    barangay: spot.barangay || '',
-    address: spot.address || '',
-    operating_hours: spot.operating_hours || '',
-    status: spot.status || 'Open',
-    closure_note: spot.closure_note || '',
-    entrance_fee: Number(spot.entrance_fee) || 0,
-    entrance_fee_label: spot.entrance_fee_label || 'Free',
-    is_ferry_accessible: Number(spot.is_ferry_accessible) === 1 ? 1 : 0,
-    nearest_ferry_station:
-      Number(spot.is_ferry_accessible) === 1
-        ? spot.nearest_ferry_station || 'San Joaquin Station'
-        : 'San Joaquin Station',
-    ferry_distance_note: spot.ferry_distance_note || '',
-    description: spot.description || '',
-    highlightsText: Array.isArray(spot.highlights)
-      ? spot.highlights.join(', ')
-      : '',
-    ferry_guide: spot.ferry_guide || '',
-    jeepney_guide: spot.jeepney_guide || '',
-    contact_phone: spot.contact_phone || '',
-    contact_email: spot.contact_email || '',
-    contact_facebook: spot.contact_facebook || '',
-    image_url: spot.image_url || '',
-    gallery: Array.isArray(spot.gallery) ? spot.gallery : [],
-  };
-}
-
-function MediaThumbnailStrip({ mediaList, onOpenLightbox }) {
-  if (!Array.isArray(mediaList) || mediaList.length === 0) return null;
-
-  return (
-    <div className="mt-2.5 flex flex-wrap gap-2">
-      {mediaList.map((item, idx) => (
-        <button
-          key={item.id || idx}
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenLightbox({ items: mediaList, index: idx });
-          }}
-          aria-label={`Inspect attached ${item.type}`}
-          className="relative w-14 h-14 rounded-lg overflow-hidden bg-slate-900 border border-slate-200 hover:ring-2 hover:ring-[#0A2E52] transition-all cursor-pointer group shrink-0"
-        >
-          {item.type === 'image' ? (
-            <img
-              src={item.url}
-              alt={item.name || 'Visitor attachment'}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-            />
-          ) : (
-            <>
-              <video
-                src={item.url}
-                muted
-                playsInline
-                preload="metadata"
-                className="w-full h-full object-cover opacity-90"
-              />
-              <span className="absolute inset-0 flex items-center justify-center bg-black/25">
-                <span className="w-5 h-5 rounded-full bg-black/65 text-white flex items-center justify-center">
-                  <Play className="w-2.5 h-2.5 fill-white ml-0.5" />
-                </span>
-              </span>
-            </>
-          )}
-        </button>
-      ))}
-    </div>
-  );
+  if (file.size > MAX_IMAGE_SIZE) {
+    return 'Image files must be 5 MB or smaller.';
+  }
+  return '';
 }
 
 export default function AdminDashboardPage() {
   const { showToast } = useToast();
-  const spots = usePasigSpots();
-  const advisory = useFerryAdvisory();
-  const reports = usePasigReports();
-
+  const { spots, error: spotsError } = usePasigSpots();
+  const { reports, error: reportsError } = usePasigReports();
   const [activeTab, setActiveTab] = useState('spots');
-
-  // Admin Guide Modal (triggered from Navbar "Admin Guide" button)
-  const [isGuideOpen, setIsGuideOpen] = useState(false);
-
-  // Spots filter & search
-  const [searchQuery, setSearchQuery] = useState('');
+  const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
-
-  // Spot Add/Edit Modal & AI Research State
-  const [isEditorOpen, setIsEditorOpen] = useState(false);
-  const [formState, setFormState] = useState(() => buildEmptyForm());
-  const [editorMode, setEditorMode] = useState('manual'); // 'manual' | 'ai'
-  const [aiUpdateScope, setAiUpdateScope] = useState('all'); // 'all' | 'empty'
-  const [isAiResearching, setIsAiResearching] = useState(false);
-  const [aiResearchBanner, setAiResearchBanner] = useState(null);
-  const [resolvingReportId, setResolvingReportId] = useState(null);
-
-  // Quick Closure Note Modal
-  const [closureTarget, setClosureTarget] = useState(null);
-  const [closureNoteInput, setClosureNoteInput] = useState('');
-
-  // Confirm Modals
-  const [spotToDelete, setSpotToDelete] = useState(null);
-  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
-  const [reviewToDelete, setReviewToDelete] = useState(null);
-  const [reportActionTarget, setReportActionTarget] = useState(null);
-
-  // Enlarged Report / Flagged Review Inspection Modal
-  const [inspectedReport, setInspectedReport] = useState(null);
-
-  // Media Lightbox Modal (for inspecting attached review photos/videos)
-  const [lightbox, setLightbox] = useState(null);
-
-  // Ferry Advisory Form
-  const [advisoryStatus, setAdvisoryStatus] = useState(advisory.status);
-  const [advisoryHeadline, setAdvisoryHeadline] = useState(advisory.headline);
-
-  // Reviews Moderation State
-  const [reviewFilter, setReviewFilter] = useState('all');
-  const [reviewSearch, setReviewSearch] = useState('');
+  const [reportFilter, setReportFilter] = useState('Pending');
+  const [reviews, setReviews] = useState([]);
+  const [reviewsError, setReviewsError] = useState('');
   const [reviewsVersion, setReviewsVersion] = useState(0);
+  const [showEditor, setShowEditor] = useState(false);
+  const [spotForm, setSpotForm] = useState(EMPTY_SPOT);
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleDays, setScheduleDays] = useState([]);
+  const [scheduleModified, setScheduleModified] = useState(false);
+  const [opensAt, setOpensAt] = useState('');
+  const [closesAt, setClosesAt] = useState('');
+  const [openAllDay, setOpenAllDay] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [linkedReportId, setLinkedReportId] = useState(null);
+  const [spotToDelete, setSpotToDelete] = useState(null);
+  const [reviewToHide, setReviewToHide] = useState(null);
+  const [actionError, setActionError] = useState('');
 
-  // Reports Moderation State ('Pending' | 'Completed')
-  const [reportStatusFilter, setReportStatusFilter] = useState('Pending');
-  const [reportTypeFilter, setReportTypeFilter] = useState('all'); // 'all' | 'spot_info' | 'review'
-
-  // Reset public directory navbar mode while on the Admin Dashboard
   useEffect(() => {
-    sessionStorage.removeItem('pasigspot_admin_public_view');
-    window.dispatchEvent(new Event('pasigspot:public-view-change'));
-  }, []);
+    let active = true;
+    getAllReviewsForAdmin()
+      .then((nextReviews) => {
+        if (!active) return;
+        setReviews(nextReviews);
+        setReviewsError('');
+      })
+      .catch((error) => {
+        if (active) setReviewsError(error.message);
+      });
 
-  // Keep Live Ferry Advisory form aligned when store updates
-  useEffect(() => {
-    setAdvisoryStatus(advisory.status);
-    setAdvisoryHeadline(advisory.headline);
-  }, [advisory.status, advisory.headline]);
-
-  // Listen for Navbar "Admin Guide" button click
-  useEffect(() => {
-    const handleOpenGuideEvent = () => setIsGuideOpen(true);
-    window.addEventListener('pasigspot:open-admin-guide', handleOpenGuideEvent);
     return () => {
-      window.removeEventListener(
-        'pasigspot:open-admin-guide',
-        handleOpenGuideEvent
-      );
+      active = false;
     };
-  }, []);
+  }, [reviewsVersion]);
 
-  // Keep admin reviews synced when visitor edits/adds/deletes reviews
   useEffect(() => {
-    const syncReviews = () => setReviewsVersion((v) => v + 1);
-    window.addEventListener(REVIEWS_EVENT, syncReviews);
-    return () => window.removeEventListener(REVIEWS_EVENT, syncReviews);
+    const refresh = () => setReviewsVersion((current) => current + 1);
+    window.addEventListener('pasigspot:reviews-updated', refresh);
+    return () =>
+      window.removeEventListener('pasigspot:reviews-updated', refresh);
   }, []);
-
-  // Escape key closes active overlay in priority order
-  useEffect(() => {
-    if (
-      !lightbox &&
-      !inspectedReport &&
-      !closureTarget &&
-      !isEditorOpen &&
-      !isGuideOpen
-    ) {
-      return;
-    }
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        if (lightbox) {
-          setLightbox(null);
-        } else if (inspectedReport) {
-          setInspectedReport(null);
-        } else if (closureTarget) {
-          setClosureTarget(null);
-        } else if (isEditorOpen) {
-          setIsEditorOpen(false);
-        } else if (isGuideOpen) {
-          setIsGuideOpen(false);
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [lightbox, inspectedReport, closureTarget, isEditorOpen, isGuideOpen]);
-
-  const allReviews = useMemo(() => {
-    void reviewsVersion;
-    return getAllReviewsForAdmin(spots);
-  }, [spots, reviewsVersion]);
-
-  const openSpotsCount = spots.filter((s) => s.status === 'Open').length;
-  const closedSpotsCount = spots.length - openSpotsCount;
-  const openFerryAccessibleCount = spots.filter(
-    (s) => Number(s.is_ferry_accessible) === 1 && s.status === 'Open'
-  ).length;
-  const userSubmittedReviewsCount = allReviews.filter(
-    (r) => r.isUserSubmitted
-  ).length;
-  const pendingReportsCount = reports.filter(
-    (r) => r.status === 'Pending'
-  ).length;
-  const completedReportsCount = reports.length - pendingReportsCount;
-
-  const ferryStatusShort =
-    advisory.status === 'Limited Service' ? 'Limited' : advisory.status;
 
   const filteredSpots = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const query = search.trim().toLowerCase();
     return spots.filter((spot) => {
       if (categoryFilter !== 'All' && spot.category !== categoryFilter) {
         return false;
       }
-      if (statusFilter !== 'All' && spot.status !== statusFilter) {
-        return false;
-      }
-      if (!q) return true;
+      if (statusFilter !== 'All' && spot.status !== statusFilter) return false;
       return (
-        spot.name.toLowerCase().includes(q) ||
-        (spot.barangay || '').toLowerCase().includes(q) ||
-        (spot.nearest_ferry_station || '').toLowerCase().includes(q)
+        !query ||
+        spot.name.toLowerCase().includes(query) ||
+        spot.barangay.toLowerCase().includes(query)
       );
     });
-  }, [spots, searchQuery, categoryFilter, statusFilter]);
+  }, [spots, search, categoryFilter, statusFilter]);
 
-  const filteredReviews = useMemo(() => {
-    const q = reviewSearch.trim().toLowerCase();
-    return allReviews.filter((r) => {
-      if (reviewFilter === 'user' && !r.isUserSubmitted) return false;
-      if (reviewFilter === 'seed' && r.isUserSubmitted) return false;
-      if (!q) return true;
-      return (
-        (r.author || '').toLowerCase().includes(q) ||
-        (r.spotName || '').toLowerCase().includes(q) ||
-        (r.comment || '').toLowerCase().includes(q)
-      );
-    });
-  }, [allReviews, reviewFilter, reviewSearch]);
+  const visibleReviews = reviews.filter(
+    (review) => Number(review.isHidden) !== 1
+  );
+  const filteredReports = reports.filter(
+    (report) => reportFilter === 'All' || report.status === reportFilter
+  );
+  const pendingCount = reports.filter(
+    (report) => report.status === 'Pending'
+  ).length;
 
-  const filteredReports = useMemo(() => {
-    return reports.filter((rep) => {
-      if (reportStatusFilter === 'Pending' && rep.status !== 'Pending') {
-        return false;
-      }
-      if (reportStatusFilter === 'Completed' && rep.status === 'Pending') {
-        return false;
-      }
-      if (reportTypeFilter !== 'all' && rep.type !== reportTypeFilter) {
-        return false;
-      }
-      return true;
-    });
-  }, [reports, reportStatusFilter, reportTypeFilter]);
-
-  const previewSpot = useMemo(() => {
-    const theme = getCategoryTheme(formState.category);
-    const hasExistingGallery =
-      Array.isArray(formState.gallery) && formState.gallery.length > 0;
-
-    return {
-      ...formState,
-      name: formState.name.trim() || 'New Pasig Destination',
-      gallery: hasExistingGallery
-        ? formState.gallery
-        : [
-            {
-              url: formState.image_url || '',
-              caption: formState.name.trim() || 'Destination Preview',
-              theme,
-            },
-          ],
-    };
-  }, [formState]);
-
-  const handleOpenCreateModal = () => {
-    setFormState(buildEmptyForm());
-    setEditorMode('manual');
-    setAiUpdateScope('all');
-    setAiResearchBanner(null);
-    setResolvingReportId(null);
-    setIsEditorOpen(true);
+  const openNewSpot = () => {
+    setSpotForm(EMPTY_SPOT);
+    setScheduleEnabled(false);
+    setScheduleDays([]);
+    setScheduleModified(false);
+    setOpensAt('');
+    setClosesAt('');
+    setOpenAllDay(false);
+    setLinkedReportId(null);
+    setActionError('');
+    setShowEditor(true);
   };
 
-  const handleOpenEditModal = (spot, linkedReportId = null) => {
-    setFormState(spotToForm(spot));
-    setEditorMode('manual');
-    setAiUpdateScope('all');
-    setAiResearchBanner(null);
-    setResolvingReportId(linkedReportId);
-    setIsEditorOpen(true);
+  const openEditSpot = (spot, reportId = null) => {
+    setSpotForm({
+      ...EMPTY_SPOT,
+      ...spot,
+      gallery_urls: (spot.gallery || []).map((image) => image.url),
+    });
+    const schedule = parseOperatingHours(spot.operating_hours);
+    setScheduleEnabled(schedule.enabled);
+    setScheduleDays(schedule.days);
+    setScheduleModified(false);
+    setOpensAt(schedule.opensAt);
+    setClosesAt(schedule.closesAt);
+    setOpenAllDay(schedule.allDay);
+    setLinkedReportId(reportId);
+    setActionError('');
+    setShowEditor(true);
   };
 
-  const handleRunAiAutoFill = async (overrideScope) => {
-    const targetName = formState.name.trim();
-    if (!targetName) {
-      showToast({
-        type: 'error',
-        title: 'Enter a spot name first',
-        message: 'Type a Pasig destination name so AI can research its details.',
-      });
+  const openReportSpot = (report) => {
+    const spot = spots.find(
+      (item) => Number(item.spot_id) === Number(report.spotId)
+    );
+    if (!spot) {
+      setActionError('This tourist spot is no longer in the directory.');
       return;
     }
+    openEditSpot(spot, report.id);
+  };
 
-    const scopeToUse = overrideScope || aiUpdateScope;
-    setIsAiResearching(true);
-
+  const handleSaveSpot = async (event) => {
+    event.preventDefault();
+    setActionError('');
+    if (scheduleEnabled && scheduleDays.length === 0) {
+      setActionError('Choose at least one day for the operating schedule.');
+      return;
+    }
+    if (scheduleEnabled && !openAllDay && (!opensAt || !closesAt)) {
+      setActionError('Choose both opening and closing times.');
+      return;
+    }
+    const dayLabel =
+      scheduleDays.length === WEEKDAYS.length
+        ? 'Daily'
+        : scheduleDays.join(', ');
+    const operatingHours = !scheduleEnabled
+      ? scheduleModified
+        ? ''
+        : spotForm.operating_hours || ''
+      : openAllDay
+        ? `${dayLabel} | Open 24 Hours`
+        : `${dayLabel} | ${to12HourTime(opensAt)} - ${to12HourTime(closesAt)}`;
+    const entranceFee =
+      spotForm.entrance_fee === '' || spotForm.entrance_fee == null
+        ? null
+        : Number(spotForm.entrance_fee);
     try {
-      const researched = await researchPasigSpotWithAI(targetName);
-      let updatedFieldsCount = 0;
-
-      setFormState((prev) => {
-        const shouldFill = (currentVal) => {
-          if (scopeToUse === 'all') return true;
-          return !String(currentVal || '').trim();
-        };
-
-        const next = { ...prev };
-
-        if (shouldFill(prev.barangay)) {
-          next.barangay = researched.barangay;
-          updatedFieldsCount += 1;
-        }
-        if (scopeToUse === 'all') {
-          next.category = researched.category;
-          updatedFieldsCount += 1;
-        }
-        if (shouldFill(prev.address)) {
-          next.address = researched.address;
-          updatedFieldsCount += 1;
-        }
-        if (shouldFill(prev.operating_hours) || scopeToUse === 'all') {
-          next.operating_hours = researched.operating_hours;
-          updatedFieldsCount += 1;
-        }
-        if (scopeToUse === 'all') {
-          next.entrance_fee = researched.entrance_fee;
-          next.entrance_fee_label = researched.entrance_fee_label;
-          updatedFieldsCount += 1;
-        }
-        if (shouldFill(prev.tagline)) {
-          next.tagline = researched.tagline;
-          updatedFieldsCount += 1;
-        }
-        if (shouldFill(prev.description)) {
-          next.description = researched.description;
-          updatedFieldsCount += 1;
-        }
-        if (shouldFill(prev.highlightsText)) {
-          next.highlightsText = researched.highlightsText;
-          updatedFieldsCount += 1;
-        }
-        if (scopeToUse === 'all') {
-          next.is_ferry_accessible = researched.is_ferry_accessible;
-          next.nearest_ferry_station = researched.nearest_ferry_station;
-          updatedFieldsCount += 1;
-        }
-        if (shouldFill(prev.ferry_guide)) {
-          next.ferry_guide = researched.ferry_guide;
-          updatedFieldsCount += 1;
-        }
-        if (shouldFill(prev.jeepney_guide)) {
-          next.jeepney_guide = researched.jeepney_guide;
-          updatedFieldsCount += 1;
-        }
-
-        return next;
-      });
-
-      setAiResearchBanner({
-        source: researched.sourceLabel,
-        count: updatedFieldsCount,
-        spotName: researched.name,
-      });
-
+      if (linkedReportId) {
+        await updateReport(linkedReportId, {
+          status: 'Resolved',
+          spotUpdate: {
+            name: spotForm.name,
+            barangay: spotForm.barangay,
+            category: spotForm.category,
+            entrance_fee: entranceFee,
+            operating_hours: operatingHours,
+            description: spotForm.description,
+            status: spotForm.status,
+            image_url: spotForm.image_url || null,
+            gallery_urls: spotForm.gallery_urls,
+            closed_reason:
+              spotForm.status === 'Closed' ? spotForm.closed_reason : null,
+            contact_phone: spotForm.contact_phone || null,
+            facebook_url: spotForm.facebook_url || null,
+            contact_email: spotForm.contact_email || null,
+          },
+        });
+      } else {
+        await saveSpot({
+          ...spotForm,
+          entrance_fee: entranceFee,
+          operating_hours: operatingHours,
+          gallery_urls: spotForm.gallery_urls,
+        });
+      }
+      setShowEditor(false);
       showToast({
         type: 'success',
-        title: 'AI details ready for review',
-        message: `Researched ${researched.name}. Verify the suggested details before saving.`,
+        title: spotForm.spot_id ? 'Tourist spot updated' : 'Tourist spot added',
+        message: `${spotForm.name} was saved to the directory.`,
       });
-    } finally {
-      setIsAiResearching(false);
+    } catch (error) {
+      setActionError(error.message);
     }
   };
 
-  const handleSaveSpotSubmit = (e) => {
-    e.preventDefault();
-    if (!formState.name.trim() || !formState.barangay.trim()) {
-      showToast({
-        type: 'error',
-        title: 'Missing required fields',
-        message: 'Please provide both the destination name and barangay.',
-      });
+  const handleImageUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setActionError('');
+    const fileError = getImageFileError(file);
+    if (fileError) {
+      setActionError(fileError);
+      event.target.value = '';
       return;
     }
 
-    const highlights = formState.highlightsText
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
-
-    const isEditingSpot = Boolean(formState.spot_id);
-    const defaultTheme = getCategoryTheme(formState.category);
-    const existingGallery =
-      Array.isArray(formState.gallery) && formState.gallery.length > 0
-        ? formState.gallery
-        : [
-            {
-              url: formState.image_url || '',
-              caption: formState.name.trim(),
-              theme: defaultTheme,
-            },
-          ];
-
-    const numericFee = Number(formState.entrance_fee) || 0;
-    const rawFeeLabel = formState.entrance_fee_label.trim();
-    const resolvedFeeLabel =
-      numericFee > 0 && (!rawFeeLabel || rawFeeLabel.toLowerCase() === 'free')
-        ? `₱${numericFee.toFixed(2)}`
-        : rawFeeLabel || (numericFee === 0 ? 'Free' : `₱${numericFee.toFixed(2)}`);
-
-    const saved = saveSpot({
-      ...formState,
-      name: formState.name.trim(),
-      tagline: formState.tagline.trim(),
-      barangay: formState.barangay.trim(),
-      address:
-        formState.address.trim() ||
-        `Brgy. ${formState.barangay.trim()}, Pasig City`,
-      entrance_fee: numericFee,
-      entrance_fee_label: resolvedFeeLabel,
-      highlights,
-      image_url: formState.image_url || '',
-      gallery: existingGallery,
-    });
-
-    if (resolvingReportId) {
-      updateReportStatus(resolvingReportId, 'Resolved');
-      setResolvingReportId(null);
+    setUploadingImage(true);
+    try {
+      const imageUrl = await uploadSpotImage(file);
+      setSpotForm((current) => ({ ...current, image_url: imageUrl }));
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setUploadingImage(false);
+      event.target.value = '';
     }
-
-    setIsEditorOpen(false);
-    showToast({
-      type: 'success',
-      title: isEditingSpot ? 'Destination updated' : 'New destination published',
-      message: `${saved.name} is now live across PasigSpot.`,
-    });
   };
 
-  const handleStatusButtonClick = (spot) => {
-    if (spot.status === 'Open') {
-      setClosureTarget(spot);
-      setClosureNoteInput(
-        spot.closure_note ||
-          'Temporarily closed for scheduled maintenance and grounds upkeep.'
-      );
-    } else {
-      toggleSpotStatus(spot.spot_id, '');
+  const handleGalleryUpload = async (event) => {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+    setActionError('');
+    if (spotForm.gallery_urls.length + files.length > MAX_GALLERY_IMAGES) {
+      setActionError(`A spot gallery can contain at most ${MAX_GALLERY_IMAGES} images.`);
+      event.target.value = '';
+      return;
+    }
+    const fileError = files.map(getImageFileError).find(Boolean);
+    if (fileError) {
+      setActionError(fileError);
+      event.target.value = '';
+      return;
+    }
+
+    setUploadingImage(true);
+    const uploadedUrls = [];
+    try {
+      for (const file of files) {
+        uploadedUrls.push(await uploadSpotImage(file));
+      }
+      setSpotForm((current) => ({
+        ...current,
+        gallery_urls: [...current.gallery_urls, ...uploadedUrls],
+      }));
+    } catch (error) {
+      if (uploadedUrls.length) {
+        setSpotForm((current) => ({
+          ...current,
+          gallery_urls: [...current.gallery_urls, ...uploadedUrls],
+        }));
+        setActionError(
+          `Uploaded ${uploadedUrls.length} image(s), but another image failed: ${error.message}`
+        );
+      } else {
+        setActionError(error.message);
+      }
+    } finally {
+      setUploadingImage(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleDeleteSpot = async () => {
+    if (!spotToDelete) return;
+    try {
+      await deleteSpot(spotToDelete.spot_id);
       showToast({
         type: 'success',
-        title: 'Destination reopened',
-        message: `${spot.name} is now marked Open to visitors.`,
+        title: 'Tourist spot removed',
+        message: `${spotToDelete.name} was removed from the directory.`,
       });
+      setSpotToDelete(null);
+    } catch (error) {
+      setActionError(error.message);
+      setSpotToDelete(null);
     }
   };
 
-  const handleConfirmCloseSpot = (e) => {
-    e.preventDefault();
-    if (!closureTarget) return;
-    toggleSpotStatus(closureTarget.spot_id, closureNoteInput.trim());
-    showToast({
-      type: 'info',
-      title: 'Destination marked Closed',
-      message: `Visitors will see your closure notice on ${closureTarget.name}.`,
-    });
-    setClosureTarget(null);
-    setClosureNoteInput('');
-  };
-
-  const handleConfirmDeleteSpot = () => {
-    if (!spotToDelete) return;
-    const removedName = spotToDelete.name;
-    deleteSpot(spotToDelete.spot_id);
-    setSpotToDelete(null);
-    showToast({
-      type: 'info',
-      title: 'Destination removed',
-      message: `${removedName} has been removed from the directory.`,
-    });
-  };
-
-  const handleConfirmResetDefaults = () => {
-    resetSpotsToDefault();
-    setIsResetConfirmOpen(false);
-    showToast({
-      type: 'success',
-      title: 'Directory restored',
-      message: 'All default Pasig City destinations have been restored.',
-    });
-  };
-
-  const handlePublishAdvisory = (e) => {
-    e.preventDefault();
-    const updated = updateFerryAdvisory({
-      status: advisoryStatus,
-      headline: advisoryHeadline,
-    });
-    setAdvisoryStatus(updated.status);
-    setAdvisoryHeadline(updated.headline);
-    showToast({
-      type: 'success',
-      title: 'Live Ferry Advisory updated',
-      message: 'Commuters now see the updated MMDA Pasig Ferry status.',
-    });
-  };
-
-  const handleConfirmDeleteReview = () => {
-    if (!reviewToDelete) return;
-    deleteSpotReview(reviewToDelete.spotId, reviewToDelete.id);
-    setReviewsVersion((v) => v + 1);
-    setReviewToDelete(null);
-    showToast({
-      type: 'info',
-      title: 'Review removed',
-      message: `Removed review by ${reviewToDelete.author}.`,
-    });
-  };
-
-  const handleConfirmReportReviewRemoval = () => {
-    if (!reportActionTarget?.report) return;
-    const { report } = reportActionTarget;
-    if (report.reviewId) {
-      deleteSpotReview(report.spotId, report.reviewId);
-      setReviewsVersion((v) => v + 1);
+  const handleReportStatus = async (report, status, removeReview = false) => {
+    setActionError('');
+    try {
+      await updateReport(report.id, { status, removeReview });
+      showToast({
+        type: status === 'Resolved' ? 'success' : 'info',
+        title: status === 'Resolved' ? 'Report resolved' : 'Report dismissed',
+        message: `${report.spotName}: ${report.category}`,
+      });
+    } catch (error) {
+      setActionError(error.message);
     }
-    updateReportStatus(report.id, 'Resolved');
-    setReportActionTarget(null);
-    setInspectedReport(null);
-    showToast({
-      type: 'success',
-      title: 'Review removed & report resolved',
-      message: `Removed flagged review by ${report.reviewAuthor || 'visitor'}.`,
-    });
   };
 
-  const handleResolveOrDismissReport = (reportId, nextStatus, label) => {
-    updateReportStatus(reportId, nextStatus);
-    if (inspectedReport?.id === reportId) {
-      setInspectedReport(null);
+  const handleHideReview = async () => {
+    if (!reviewToHide) return;
+    try {
+      await deleteSpotReview(reviewToHide.id);
+      setReviewToHide(null);
+      setReviewsVersion((current) => current + 1);
+      showToast({
+        type: 'success',
+        title: 'Review removed',
+        message: 'The review is no longer shown to visitors.',
+      });
+    } catch (error) {
+      setActionError(error.message);
+      setReviewToHide(null);
     }
-    showToast({
-      type: nextStatus === 'Resolved' ? 'success' : 'info',
-      title: label,
-      message: `Report status updated to ${nextStatus}.`,
-    });
   };
-
-  const inputClassName =
-    'w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0A2E52] focus:ring-2 focus:ring-[#0A2E52]/10 transition-colors';
-
-  const isEditing = Boolean(formState.spot_id);
-
-  const inspectedLiveReport = inspectedReport
-    ? reports.find((r) => r.id === inspectedReport.id) || inspectedReport
-    : null;
-
-  const inspectedLiveReview =
-    inspectedLiveReport && inspectedLiveReport.type === 'review'
-      ? allReviews.find(
-          (r) =>
-            Number(r.spotId) === Number(inspectedLiveReport.spotId) &&
-            r.id === inspectedLiveReport.reviewId
-        )
-      : null;
-
-  const inspectedTargetSpot = inspectedLiveReport
-    ? spots.find(
-        (s) => Number(s.spot_id) === Number(inspectedLiveReport.spotId)
-      )
-    : null;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] pb-20">
-      {/* ==================== TOURISM DASHBOARD HEADER WITH CITYSCAPE ==================== */}
-      <section className="relative w-full bg-gradient-to-b from-[#F4F9FE] via-[#EEF5FC] to-[#E6F0FA] border-b border-slate-200/80 overflow-hidden">
-        <div className="absolute inset-x-0 bottom-0 z-0 pointer-events-none opacity-95">
-          <PasigCityscapeBanner />
-        </div>
-
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-8 pb-9">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-[#0A2E52] tracking-tight">
-                Tourism dashboard
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Manage Pasig&apos;s destinations and keep every commute informed.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Link
-                to="/explore"
-                onClick={() => {
-                  sessionStorage.setItem('pasigspot_admin_public_view', 'true');
-                  window.dispatchEvent(new Event('pasigspot:public-view-change'));
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200/90 hover:border-[#0A2E52]/35 text-xs sm:text-sm font-semibold text-[#0A2E52] shadow-2xs transition-colors"
-              >
-                <span>View Public Directory</span>
-                <ExternalLink className="w-4 h-4" />
-              </Link>
-
-              <button
-                type="button"
-                onClick={handleOpenCreateModal}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs sm:text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add New Spot</span>
-              </button>
-            </div>
+    <main className="min-h-screen bg-[#F6F8FB] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
+      <div className="mx-auto max-w-7xl">
+        <header className="relative mb-7 overflow-hidden rounded-2xl bg-gradient-to-r from-[#0A2E52] to-[#1D5B96] px-5 py-6 text-white sm:px-7">
+          <PasigCityscapeBanner className="absolute inset-x-0 bottom-0 z-0 opacity-25" />
+          <div className="relative z-10">
+            <p className="text-xs font-semibold uppercase tracking-wide text-blue-100">
+              PasigSpot
+            </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+              Admin Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-blue-100">
+              Manage tourist spot listings, reviews, and visitor reports.
+            </p>
           </div>
+        </header>
 
-          {/* 5 Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mt-6">
-            {/* Total Tourist Spots */}
-            <div className="bg-white/95 backdrop-blur-xs rounded-xl border border-slate-200/80 p-4 xl:p-5 shadow-2xs flex flex-col justify-between">
-              <div className="flex items-start justify-between gap-2.5">
-                <span className="text-xs font-semibold text-slate-500">
-                  Total Tourist Spots
-                </span>
-                <span className="w-9 h-9 rounded-lg bg-[#EEF4F9] text-[#1D5B96] flex items-center justify-center shrink-0">
-                  <LayoutGrid className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="flex items-baseline gap-2 mt-3">
-                <span className="text-2xl font-bold text-[#0A2E52] leading-none">
-                  {spots.length}
-                </span>
-                <span className="text-xs text-slate-400 font-medium truncate">
-                  Across Pasig City
-                </span>
-              </div>
-            </div>
+        {(spotsError || reportsError || reviewsError || actionError) && (
+          <p
+            role="alert"
+            className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            {actionError || spotsError || reportsError || reviewsError}
+          </p>
+        )}
 
-            {/* Open Destinations */}
-            <div className="bg-white/95 backdrop-blur-xs rounded-xl border border-slate-200/80 p-4 xl:p-5 shadow-2xs flex flex-col justify-between">
-              <div className="flex items-start justify-between gap-2.5">
-                <span className="text-xs font-semibold text-slate-500">
-                  Open Destinations
-                </span>
-                <span className="w-9 h-9 rounded-lg bg-[#EEF4F9] text-[#1D5B96] flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="flex items-baseline gap-2 mt-3">
-                <span className="text-2xl font-bold text-[#0A2E52] leading-none">
-                  {openSpotsCount}
-                </span>
-                <span className="text-xs text-slate-400 font-medium truncate">
-                  Ready for visitors
-                </span>
-              </div>
-            </div>
-
-            {/* Temporarily Closed */}
-            <div className="bg-white/95 backdrop-blur-xs rounded-xl border border-slate-200/80 p-4 xl:p-5 shadow-2xs flex flex-col justify-between">
-              <div className="flex items-start justify-between gap-2.5">
-                <span className="text-xs font-semibold text-slate-500">
-                  Temporarily Closed
-                </span>
-                <span className="w-9 h-9 rounded-lg bg-[#EEF4F9] text-[#1D5B96] flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="flex items-baseline gap-2 mt-3">
-                <span className="text-2xl font-bold text-[#0A2E52] leading-none">
-                  {closedSpotsCount}
-                </span>
-                <span className="text-xs text-slate-400 font-medium truncate">
-                  Needs a status update
-                </span>
-              </div>
-            </div>
-
-            {/* Ferry-Accessible */}
-            <div className="bg-white/95 backdrop-blur-xs rounded-xl border border-slate-200/80 p-4 xl:p-5 shadow-2xs flex flex-col justify-between">
-              <div className="flex items-start justify-between gap-2.5">
-                <span className="text-xs font-semibold text-slate-500">
-                  Ferry-Accessible
-                </span>
-                <span className="w-9 h-9 rounded-lg bg-[#EEF4F9] text-[#1D5B96] flex items-center justify-center shrink-0">
-                  <Ship className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="flex items-baseline gap-2 mt-3">
-                <span className="text-2xl font-bold text-[#0A2E52] leading-none">
-                  {openFerryAccessibleCount}
-                </span>
-                <span className="text-xs text-slate-400 font-medium truncate">
-                  Open ferry-linked spots
-                </span>
-              </div>
-            </div>
-
-            {/* Pasig Ferry Status */}
-            <div
-              onClick={() => setActiveTab('advisory')}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setActiveTab('advisory');
-                }
-              }}
-              className="bg-white/95 backdrop-blur-xs rounded-xl border border-slate-200/80 hover:border-[#0A2E52]/30 p-4 xl:p-5 shadow-2xs flex flex-col justify-between transition-colors cursor-pointer"
-            >
-              <div className="flex items-start justify-between gap-2.5">
-                <span className="text-xs font-semibold text-slate-500">
-                  Pasig Ferry Status
-                </span>
-                <span className="w-9 h-9 rounded-lg bg-[#EEF4F9] text-[#1D5B96] flex items-center justify-center shrink-0">
-                  <Radio className="w-4 h-4" />
-                </span>
-              </div>
-              <div className="flex items-baseline gap-2 mt-3">
-                <span className="text-2xl font-bold text-[#0A2E52] leading-none">
-                  {ferryStatusShort}
-                </span>
-                <span className="text-xs text-slate-400 font-medium truncate">
-                  MMDA Ferry
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Main Workspace */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-8">
-        {/* Workspace Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-3 mb-8">
+        <div className="mb-6 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('spots')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold ${
               activeTab === 'spots'
-                ? 'bg-[#0A2E52] text-white shadow-2xs'
-                : 'bg-white border border-slate-200/90 text-slate-600 hover:bg-[#EEF4F9] hover:text-[#0A2E52]'
+                ? 'bg-[#0A2E52] text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <MapPin className="w-4 h-4" />
-            <span>Destinations ({spots.length})</span>
+            <MapPin className="h-4 w-4" />
+            Tourist Spots
           </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('advisory')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-              activeTab === 'advisory'
-                ? 'bg-[#0A2E52] text-white shadow-2xs'
-                : 'bg-white border border-slate-200/90 text-slate-600 hover:bg-[#EEF4F9] hover:text-[#0A2E52]'
-            }`}
-          >
-            <Ship className="w-4 h-4" />
-            <span>Live Ferry Advisory</span>
-          </button>
-
           <button
             type="button"
             onClick={() => setActiveTab('reviews')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold ${
               activeTab === 'reviews'
-                ? 'bg-[#0A2E52] text-white shadow-2xs'
-                : 'bg-white border border-slate-200/90 text-slate-600 hover:bg-[#EEF4F9] hover:text-[#0A2E52]'
+                ? 'bg-[#0A2E52] text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <MessageSquare className="w-4 h-4" />
-            <span>Review Moderation ({allReviews.length})</span>
+            <MessageSquare className="h-4 w-4" />
+            Review Moderation
           </button>
-
           <button
             type="button"
             onClick={() => setActiveTab('reports')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold ${
               activeTab === 'reports'
-                ? 'bg-[#0A2E52] text-white shadow-2xs'
-                : 'bg-white border border-slate-200/90 text-slate-600 hover:bg-[#EEF4F9] hover:text-[#0A2E52]'
+                ? 'bg-[#0A2E52] text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
-            <Flag className="w-4 h-4" />
-            <span>Visitor Reports</span>
-            {pendingReportsCount > 0 && (
-              <span
-                className={`px-2 py-0.5 rounded-md text-xs font-bold ${
-                  activeTab === 'reports'
-                    ? 'bg-amber-400 text-[#0A2E52]'
-                    : 'bg-amber-100 text-amber-800'
-                }`}
-              >
-                {pendingReportsCount}
+            <Flag className="h-4 w-4" />
+            Visitor Reports
+            {pendingCount > 0 && (
+              <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs text-amber-900">
+                {pendingCount}
               </span>
             )}
           </button>
         </div>
 
-        {/* ==================== TAB 1: DESTINATIONS DIRECTORY ==================== */}
         {activeTab === 'spots' && (
-          <div className="space-y-6">
-            {/* Search & Filter Toolbar */}
-            <div className="bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search spot name, barangay, or ferry station..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#0A2E52]"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  aria-label="Filter by category"
-                  className="px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 focus:outline-none focus:border-[#0A2E52]"
-                >
-                  <option value="All">All Categories</option>
-                  {CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  aria-label="Filter by status"
-                  className="px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 focus:outline-none focus:border-[#0A2E52]"
-                >
-                  <option value="All">All Statuses</option>
-                  <option value="Open">Open Only</option>
-                  <option value="Closed">Closed Only</option>
-                </select>
-
-                <button
-                  type="button"
-                  onClick={() => setIsResetConfirmOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-[#0A2E52] transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Defaults</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Destinations Table */}
-            <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden">
-              {filteredSpots.length === 0 ? (
-                <div className="py-16 px-4 text-center">
-                  <p className="text-base font-bold text-[#0A2E52]">
-                    No matching destinations
-                  </p>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-1 mb-5">
-                    Try clearing your filters or add a new Pasig City spot.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      setCategoryFilter('All');
-                      setStatusFilter('All');
-                    }}
-                    className="px-4 py-2 rounded-xl bg-[#EEF4F9] text-[#0A2E52] text-xs font-semibold hover:bg-[#E1ECF7] cursor-pointer"
-                  >
-                    Clear Filters
-                  </button>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200/80 bg-[#F8FAFC] text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        <th className="py-3.5 px-5">Destination</th>
-                        <th className="py-3.5 px-4">Category</th>
-                        <th className="py-3.5 px-4">Nearest Ferry</th>
-                        <th className="py-3.5 px-4">Admission</th>
-                        <th className="py-3.5 px-4">Status</th>
-                        <th className="py-3.5 px-5 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-sm">
-                      {filteredSpots.map((spot) => {
-                        const isOpen = spot.status === 'Open';
-                        const hasFerry = Number(spot.is_ferry_accessible) === 1;
-
-                        return (
-                          <tr
-                            key={spot.spot_id}
-                            className="hover:bg-[#F8FAFC]/80 transition-colors"
-                          >
-                            <td className="py-4 px-5">
-                              <div className="flex items-center gap-3.5">
-                                <div className="w-14 h-11 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
-                                  <SpotImage
-                                    spot={spot}
-                                    theme={getCategoryTheme(spot.category)}
-                                    className="w-full h-full object-cover"
-                                  />
-                                </div>
-                                <div className="min-w-0">
-                                  <Link
-                                    to={`/spots/${spot.spot_id}`}
-                                    className="font-bold text-[#0A2E52] hover:underline block truncate max-w-[260px]"
-                                  >
-                                    {spot.name}
-                                  </Link>
-                                  <p className="text-xs text-slate-500 truncate max-w-[260px]">
-                                    Brgy. {spot.barangay} •{' '}
-                                    {spot.operating_hours}
-                                  </p>
-                                  {!isOpen && spot.closure_note && (
-                                    <p className="text-[11px] text-red-600 mt-0.5 truncate max-w-[260px]">
-                                      Note: {spot.closure_note}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-
-                            <td className="py-4 px-4">
-                              <span className="inline-block px-2.5 py-1 rounded-md bg-[#EEF4F9] text-[#0A2E52] text-xs font-semibold whitespace-nowrap">
-                                {spot.category}
-                              </span>
-                            </td>
-
-                            <td className="py-4 px-4 text-xs text-slate-600 whitespace-nowrap">
-                              {hasFerry ? (
-                                <span className="inline-flex items-center gap-1.5 font-medium text-[#1D5B96]">
-                                  <Ship className="w-3.5 h-3.5" />
-                                  {spot.nearest_ferry_station}
-                                </span>
-                              ) : (
-                                <span className="text-slate-400">
-                                  Jeepney / Trike
-                                </span>
-                              )}
-                            </td>
-
-                            <td className="py-4 px-4 text-xs font-semibold text-slate-700 whitespace-nowrap">
-                              {Number(spot.entrance_fee) === 0
-                                ? spot.entrance_fee_label || 'Free'
-                                : `₱${Number(spot.entrance_fee).toFixed(2)}`}
-                            </td>
-
-                            <td className="py-4 px-4 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => handleStatusButtonClick(spot)}
-                                title={
-                                  isOpen
-                                    ? 'Click to mark temporarily Closed'
-                                    : 'Click to reopen destination'
-                                }
-                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                                  isOpen
-                                    ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                    : 'bg-red-50 text-red-700 hover:bg-red-100'
-                                }`}
-                              >
-                                {isOpen ? (
-                                  <>
-                                    <Unlock className="w-3 h-3" />
-                                    <span>Open</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Lock className="w-3 h-3" />
-                                    <span>Closed</span>
-                                  </>
-                                )}
-                              </button>
-                            </td>
-
-                            <td className="py-4 px-5 text-right whitespace-nowrap">
-                              <div className="inline-flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditModal(spot)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#0A2E52] hover:bg-[#EEF4F9] transition-colors cursor-pointer"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                  <span>Edit</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => setSpotToDelete(spot)}
-                                  aria-label={`Delete ${spot.name}`}
-                                  className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50/70 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ==================== TAB 2: LIVE FERRY ADVISORY ==================== */}
-        {activeTab === 'advisory' && (
-          <div className="w-full bg-white rounded-xl border border-slate-200/90 p-6 sm:p-10 shadow-2xs">
-            <div className="flex items-start justify-between gap-6 pb-7 border-b border-slate-100">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h2 className="text-lg sm:text-xl font-bold text-[#0A2E52]">
-                  MMDA Pasig River Ferry Service Advisory
+                <h2 className="text-lg font-bold text-[#0A2E52]">
+                  Tourist Spot Records
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-500 mt-1.5">
-                  Broadcast live ferry operating updates and weather notices
-                  across the commuter guide.
+                <p className="mt-1 text-sm text-slate-500">
+                  Add, update, or remove Pasig tourist spots.
                 </p>
               </div>
-              <Ship className="w-6 h-6 text-[#1D5B96] shrink-0" />
+              <button
+                type="button"
+                onClick={openNewSpot}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0A2E52] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#07213C]"
+              >
+                <Plus className="h-4 w-4" />
+                Add spot
+              </button>
             </div>
 
-            <form onSubmit={handlePublishAdvisory} className="mt-8 space-y-7">
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
-                  Quick Status Templates
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {ADVISORY_PRESETS.map((preset) => (
-                    <button
-                      key={preset.label}
-                      type="button"
-                      onClick={() => {
-                        setAdvisoryStatus(preset.status);
-                        setAdvisoryHeadline(preset.headline);
-                      }}
-                      className="px-4 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 hover:border-[#0A2E52]/40 hover:bg-[#EEF4F9]/60 text-xs sm:text-sm font-semibold text-[#0A2E52] transition-colors cursor-pointer"
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#0A2E52] mb-2.5">
-                  Operational Status
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {['Operating', 'Limited Service', 'Suspended'].map((st) => {
-                    const active = advisoryStatus === st;
-                    return (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setAdvisoryStatus(st)}
-                        className={`py-3 px-4 rounded-xl border text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#0A2E52] border-[#0A2E52] text-white'
-                            : 'bg-[#F8FAFC] border-slate-200 text-slate-700 hover:border-[#0A2E52]/40'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[#0A2E52] mb-2.5">
-                  Public Advisory Banner Message
-                </label>
-                <textarea
-                  rows={4}
-                  value={advisoryHeadline}
-                  onChange={(e) => setAdvisoryHeadline(e.target.value)}
-                  className="w-full px-4 py-3.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs sm:text-sm text-slate-800 leading-relaxed focus:outline-none focus:border-[#0A2E52]"
-                  placeholder="Enter live ferry schedule or weather advisory..."
+            <div className="mb-4 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+              <label className="relative">
+                <span className="sr-only">Search tourist spots</span>
+                <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search name or barangay"
+                  className={`${fieldClassName} mt-0 pl-10`}
                 />
-              </div>
+              </label>
+              <select
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(event) => setCategoryFilter(event.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700"
+              >
+                <option value="All">All categories</option>
+                {CATEGORIES.map((category) => (
+                  <option key={category}>{category}</option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700"
+              >
+                <option value="All">All status</option>
+                <option value="Open">Open</option>
+                <option value="Closed">Closed</option>
+                <option value="Unverified">Unverified</option>
+              </select>
+            </div>
 
-              <div className="w-full rounded-xl bg-[#EEF4F9] border border-[#DCE8F5] p-5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#1D5B96] mb-2">
-                  Live Commuter Banner Preview
-                </p>
-                <div className="flex items-start gap-3 text-xs sm:text-sm text-[#0A2E52] font-medium">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>{advisoryHeadline}</span>
-                </div>
-              </div>
-
-              <div className="pt-3 flex justify-end">
-                <button
-                  type="submit"
-                  className="px-7 py-3 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  Publish Advisory
-                </button>
-              </div>
-            </form>
-          </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-[#F8FAFC] text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Spot</th>
+                    <th className="px-4 py-3 font-semibold">Category</th>
+                    <th className="px-4 py-3 font-semibold">Entrance fee</th>
+                    <th className="px-4 py-3 font-semibold">Hours</th>
+                    <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 text-right font-semibold">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredSpots.map((spot) => (
+                    <tr key={spot.spot_id}>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-[#0A2E52]">
+                          {spot.name}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          Barangay {spot.barangay}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {spot.category}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {formatFee(spot.entrance_fee)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {spot.operating_hours || 'Not listed'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            spot.status === 'Open'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : spot.status === 'Closed'
+                                ? 'bg-red-50 text-red-700'
+                                : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {spot.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditSpot(spot)}
+                            aria-label={`Edit ${spot.name}`}
+                            className="rounded-lg border border-slate-200 p-2 text-[#0A2E52] hover:bg-slate-50"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSpotToDelete(spot)}
+                            aria-label={`Delete ${spot.name}`}
+                            className="rounded-lg border border-slate-200 p-2 text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredSpots.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="px-4 py-8 text-center text-slate-500"
+                      >
+                        No tourist spots match these filters.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         )}
 
-        {/* ==================== TAB 3: REVIEW MODERATION ==================== */}
         {activeTab === 'reviews' && (
-          <div className="space-y-6">
-            <div className="bg-white rounded-xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={reviewSearch}
-                  onChange={(e) => setReviewSearch(e.target.value)}
-                  placeholder="Search by author, destination, or review text..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-[#0A2E52]"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {[
-                  { id: 'all', label: `All (${allReviews.length})` },
-                  {
-                    id: 'user',
-                    label: `Visitor Posts (${userSubmittedReviewsCount})`,
-                  },
-                  {
-                    id: 'seed',
-                    label: `Verified Seed (${
-                      allReviews.length - userSubmittedReviewsCount
-                    })`,
-                  },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setReviewFilter(opt.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-                      reviewFilter === opt.id
-                        ? 'bg-[#0A2E52] text-white'
-                        : 'bg-[#F8FAFC] text-slate-600 hover:bg-[#EEF4F9]'
-                    }`}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+            <div className="mb-5">
+              <h2 className="text-lg font-bold text-[#0A2E52]">
+                Review Moderation
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Review visitor feedback and remove content that violates the
+                rules.
+              </p>
+            </div>
+            {visibleReviews.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
+                There are no visible reviews to moderate.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {visibleReviews.map((review) => (
+                  <article
+                    key={review.id}
+                    className="rounded-xl border border-slate-200 p-4"
                   >
-                    {opt.label}
-                  </button>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-[#0A2E52]">
+                          {review.spotName}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {review.author || 'Account removed'} ·{' '}
+                          {review.rating}/5
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReviewToHide(review)}
+                        className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        Remove review
+                      </button>
+                    </div>
+                    <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-600">
+                      {review.comment}
+                    </p>
+                  </article>
                 ))}
               </div>
-            </div>
-
-            <div className="bg-white rounded-xl border border-slate-200/90 divide-y divide-slate-100 shadow-2xs">
-              {filteredReviews.length === 0 ? (
-                <div className="py-14 px-4 text-center text-sm text-slate-500">
-                  No reviews match your filter.
-                </div>
-              ) : (
-                filteredReviews.map((review) => (
-                  <div
-                    key={`${review.spotId}-${review.id}`}
-                    className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
-                  >
-                    <div className="space-y-1.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-[#0A2E52]">
-                          {review.author}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                            review.isUserSubmitted
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-[#EEF4F9] text-[#1D5B96]'
-                          }`}
-                        >
-                          {review.isUserSubmitted
-                            ? 'Visitor Submission'
-                            : 'Verified Seed'}
-                        </span>
-                        <span className="text-xs text-slate-400">•</span>
-                        <Link
-                          to={`/spots/${review.spotId}`}
-                          className="text-xs font-semibold text-[#1D5B96] hover:underline"
-                        >
-                          {review.spotName}
-                        </Link>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500">
-                        <span className="inline-flex items-center gap-0.5 text-amber-500 font-bold">
-                          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                          {Number(review.rating).toFixed(1)}
-                        </span>
-                        <span>• {review.date}</span>
-                        {review.editedAt && (
-                          <span className="font-medium text-slate-600">
-                            • (Edited)
-                          </span>
-                        )}
-                        {review.commuteMode && (
-                          <span>• {review.commuteMode}</span>
-                        )}
-                      </div>
-
-                      {review.comment && (
-                        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed pt-1">
-                          {review.comment}
-                        </p>
-                      )}
-
-                      <MediaThumbnailStrip
-                        mediaList={review.media}
-                        onOpenLightbox={setLightbox}
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setReviewToDelete(review)}
-                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50/70 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Remove</span>
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+            )}
+          </section>
         )}
 
-        {/* ==================== TAB 4: VISITOR REPORTS QUEUE ==================== */}
         {activeTab === 'reports' && (
-          <div className="space-y-6">
-            {/* Filter Toolbar: Types on Left, Pending / Resolved & Dismissed on Right */}
-            <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 sm:px-5 sm:py-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              {/* Left: Report Types */}
-              <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[#F8FAFC] border border-slate-200/80 w-fit">
-                {[
-                  { id: 'all', label: 'All Types' },
-                  { id: 'spot_info', label: 'Outdated Info' },
-                  { id: 'review', label: 'Flagged Reviews' },
-                ].map((t) => {
-                  const active = reportTypeFilter === t.id;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setReportTypeFilter(t.id)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                        active
-                          ? 'bg-white text-[#0A2E52] shadow-2xs border border-slate-200/80'
-                          : 'text-slate-600 hover:text-[#0A2E52]'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Right: Status Toggle (Pending & Resolved / Dismissed only) */}
-              <div className="inline-flex items-center gap-1.5 p-1 rounded-xl bg-[#F8FAFC] border border-slate-200/80 w-fit">
-                {[
-                  { id: 'Pending', label: `Pending (${pendingReportsCount})` },
-                  {
-                    id: 'Completed',
-                    label: `Resolved / Dismissed (${completedReportsCount})`,
-                  },
-                ].map((opt) => {
-                  const active = reportStatusFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setReportStatusFilter(opt.id)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                        active
-                          ? 'bg-[#0A2E52] text-white shadow-2xs'
-                          : 'text-slate-600 hover:text-[#0A2E52]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Clean Clickable Reports List */}
-            <div className="bg-white rounded-xl border border-slate-200/90 divide-y divide-slate-100 shadow-2xs overflow-hidden">
-              {filteredReports.length === 0 ? (
-                <div className="py-16 px-4 text-center">
-                  <p className="text-base font-bold text-[#0A2E52]">
-                    No reports in this view
-                  </p>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                    Visitor flags for outdated spot info or inappropriate
-                    reviews will appear here.
-                  </p>
-                </div>
-              ) : (
-                filteredReports.map((report) => {
-                  const isSpotInfo = report.type === 'spot_info';
-                  const liveFlaggedReview = !isSpotInfo
-                    ? allReviews.find(
-                        (r) =>
-                          Number(r.spotId) === Number(report.spotId) &&
-                          r.id === report.reviewId
-                      )
-                    : null;
-
-                  const reviewText =
-                    liveFlaggedReview?.comment || report.reviewComment;
-
-                  return (
-                    <div
-                      key={report.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setInspectedReport(report)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setInspectedReport(report);
-                        }
-                      }}
-                      className="p-5 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#F8FAFC] transition-colors cursor-pointer group"
-                    >
-                      {/* Left Content */}
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm sm:text-[15px] font-bold text-[#0A2E52] group-hover:text-[#1D5B96] transition-colors">
-                            {report.spotName}
-                          </span>
-                          <span className="text-slate-300">•</span>
-                          <span className="text-xs sm:text-sm font-medium text-slate-600">
-                            {report.category}
-                          </span>
-                        </div>
-
-                        {isSpotInfo ? (
-                          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-2">
-                            {report.suggestedCorrection ? (
-                              <>
-                                <span className="font-semibold text-emerald-700">
-                                  Suggested update:
-                                </span>{' '}
-                                {report.suggestedCorrection}
-                              </>
-                            ) : (
-                              report.details
-                            )}
-                          </p>
-                        ) : (
-                          <div className="space-y-1">
-                            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-2">
-                              <span className="font-semibold text-slate-800">
-                                {report.reviewAuthor || 'Visitor'}
-                                {report.reviewRating
-                                  ? ` (${Number(report.reviewRating).toFixed(
-                                      1
-                                    )} ★)`
-                                  : ''}
-                                :
-                              </span>{' '}
-                              {reviewText ? (
-                                <span>&ldquo;{reviewText}&rdquo;</span>
-                              ) : (
-                                <span className="italic text-slate-400">
-                                  No written comment
-                                </span>
-                              )}
-                            </p>
-
-                            {liveFlaggedReview?.media?.length > 0 && (
-                              <MediaThumbnailStrip
-                                mediaList={liveFlaggedReview.media}
-                                onOpenLightbox={setLightbox}
-                              />
-                            )}
-                          </div>
-                        )}
-
-                        <p className="text-[11px] text-slate-400 pt-0.5">
-                          Reported by {report.reporterName} • {report.createdAt}
-                        </p>
-                      </div>
-
-                      {/* Right Badges & Open Indicator */}
-                      <div className="shrink-0 flex items-center gap-2 self-start sm:self-center">
-                        <span
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
-                            isSpotInfo
-                              ? 'bg-[#EEF4F9] text-[#1D5B96]'
-                              : 'bg-amber-50 text-amber-800 border border-amber-200/80'
-                          }`}
-                        >
-                          {isSpotInfo ? 'Outdated Spot Info' : 'Flagged Review'}
-                        </span>
-
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                            report.status === 'Pending'
-                              ? 'bg-amber-100 text-amber-800'
-                              : report.status === 'Resolved'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {report.status}
-                        </span>
-
-                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#0A2E52] group-hover:translate-x-0.5 transition-all ml-0.5" />
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        )}
-      </main>
-
-      {/* ==================== ENLARGED REPORT & FLAGGED REVIEW MODAL ==================== */}
-      {inspectedLiveReport && (
-        <div
-          onClick={() => setInspectedReport(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="inspected-report-modal-title"
-          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[640px] max-h-[90vh] flex flex-col bg-white rounded-xl border border-slate-200/90 shadow-2xl overflow-hidden my-auto"
-          >
-            {/* Modal Header */}
-            <div className="px-6 sm:px-7 pt-6 pb-4 border-b border-slate-100 flex items-start justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <h2
-                  id="inspected-report-modal-title"
-                  className="text-lg sm:text-xl font-bold text-[#0A2E52] tracking-tight"
-                >
-                  {inspectedLiveReport.spotName}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-[#0A2E52]">
+                  Visitor Reports
                 </h2>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                  Reason:{' '}
-                  <span className="font-semibold text-slate-700">
-                    {inspectedLiveReport.category}
-                  </span>{' '}
-                  • Reported by {inspectedLiveReport.reporterName} on{' '}
-                  {inspectedLiveReport.createdAt}
-                  {inspectedLiveReport.resolvedAt
-                    ? ` • ${inspectedLiveReport.status} ${inspectedLiveReport.resolvedAt}`
-                    : ''}
+                <p className="mt-1 text-sm text-slate-500">
+                  Review corrections and flagged visitor reviews.
                 </p>
-
-                {/* Mobile Badges */}
-                <div className="flex sm:hidden flex-wrap items-center gap-1.5 mt-2.5">
-                  <span
-                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold ${
-                      inspectedLiveReport.type === 'spot_info'
-                        ? 'bg-[#EEF4F9] text-[#1D5B96]'
-                        : 'bg-amber-50 text-amber-800 border border-amber-200/80'
-                    }`}
-                  >
-                    {inspectedLiveReport.type === 'spot_info'
-                      ? 'Outdated Spot Info'
-                      : 'Flagged Review'}
-                  </span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                      inspectedLiveReport.status === 'Pending'
-                        ? 'bg-amber-100 text-amber-800'
-                        : inspectedLiveReport.status === 'Resolved'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {inspectedLiveReport.status}
-                  </span>
-                </div>
               </div>
-
-              {/* Desktop Badges + Close X */}
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="hidden sm:flex items-center gap-1.5">
-                  <span
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold ${
-                      inspectedLiveReport.type === 'spot_info'
-                        ? 'bg-[#EEF4F9] text-[#1D5B96]'
-                        : 'bg-amber-50 text-amber-800 border border-amber-200/80'
-                    }`}
-                  >
-                    {inspectedLiveReport.type === 'spot_info'
-                      ? 'Outdated Spot Info'
-                      : 'Flagged Review'}
-                  </span>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                      inspectedLiveReport.status === 'Pending'
-                        ? 'bg-amber-100 text-amber-800'
-                        : inspectedLiveReport.status === 'Resolved'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {inspectedLiveReport.status}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setInspectedReport(null)}
-                  aria-label="Close enlarged report view"
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer sm:ml-1"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Enlarged Content Body */}
-            <div className="px-6 sm:px-7 py-5 overflow-y-auto space-y-4">
-              {inspectedLiveReport.type === 'review' ? (
-                <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/90 p-5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-base font-bold text-[#0A2E52]">
-                        {inspectedLiveReport.reviewAuthor || 'Visitor'}
-                      </p>
-                      {(inspectedLiveReview?.date ||
-                        inspectedLiveReview?.commuteMode) && (
-                        <p className="text-xs text-slate-400 mt-0.5">
-                          {inspectedLiveReview?.date || ''}
-                          {inspectedLiveReview?.editedAt ? ' (Edited)' : ''}
-                          {inspectedLiveReview?.commuteMode
-                            ? ` • Arrived via: ${inspectedLiveReview.commuteMode}`
-                            : ''}
-                        </p>
-                      )}
-                    </div>
-
-                    {inspectedLiveReport.reviewRating && (
-                      <div className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-600 text-sm font-bold">
-                        <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                        <span>
-                          {Number(inspectedLiveReport.reviewRating).toFixed(1)}{' '}
-                          / 5.0
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {inspectedLiveReview?.comment ||
-                  inspectedLiveReport.reviewComment ? (
-                    <p className="text-sm sm:text-base text-slate-700 leading-relaxed whitespace-pre-line">
-                      &ldquo;
-                      {inspectedLiveReview?.comment ||
-                        inspectedLiveReport.reviewComment}
-                      &rdquo;
-                    </p>
-                  ) : (
-                    <p className="text-sm italic text-slate-400">
-                      (No written comment provided)
-                    </p>
-                  )}
-
-                  {inspectedLiveReview?.media?.length > 0 && (
-                    <div className="pt-1">
-                      <p className="text-xs font-bold text-[#0A2E52] mb-1.5">
-                        Attached Media (click to inspect full screen)
-                      </p>
-                      <MediaThumbnailStrip
-                        mediaList={inspectedLiveReview.media}
-                        onOpenLightbox={setLightbox}
-                      />
-                    </div>
-                  )}
-
-                  {!inspectedLiveReview && (
-                    <p className="text-xs font-medium text-slate-400 pt-1">
-                      Note: This review has already been removed from the
-                      public listing.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/90 p-5 space-y-3">
-                  {inspectedLiveReport.suggestedCorrection && (
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-1">
-                        Suggested Update
-                      </p>
-                      <p className="text-sm sm:text-base font-semibold text-[#0A2E52] leading-relaxed">
-                        {inspectedLiveReport.suggestedCorrection}
-                      </p>
-                    </div>
-                  )}
-
-                  {inspectedLiveReport.details && (
-                    <div>
-                      <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Visitor Details
-                      </p>
-                      <p className="text-sm sm:text-base text-slate-700 leading-relaxed whitespace-pre-line">
-                        {inspectedLiveReport.details}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {inspectedLiveReport.type === 'review' &&
-                inspectedLiveReport.details && (
-                  <div className="rounded-xl bg-amber-50/60 border border-amber-200/80 p-4">
-                    <p className="text-xs font-bold text-amber-900 mb-1">
-                      Additional Reporter Context
-                    </p>
-                    <p className="text-xs sm:text-sm text-amber-900/90 leading-relaxed whitespace-pre-line">
-                      {inspectedLiveReport.details}
-                    </p>
-                  </div>
-                )}
-            </div>
-
-            {/* Modal Footer Actions */}
-            <div className="px-6 sm:px-7 py-4 border-t border-slate-100 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-3">
-              <Link
-                to={`/spots/${inspectedLiveReport.spotId}`}
-                onClick={() => {
-                  sessionStorage.setItem('pasigspot_admin_public_view', 'true');
-                  window.dispatchEvent(new Event('pasigspot:public-view-change'));
-                  setInspectedReport(null);
-                }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D5B96] hover:underline"
+              <select
+                aria-label="Filter reports by status"
+                value={reportFilter}
+                onChange={(event) => setReportFilter(event.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700"
               >
-                <span>Open Destination Page</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
+                <option value="Pending">Pending</option>
+                <option value="Resolved">Resolved</option>
+                <option value="Dismissed">Dismissed</option>
+                <option value="All">All reports</option>
+              </select>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {inspectedLiveReport.status === 'Pending' ? (
-                  <>
-                    {inspectedLiveReport.type === 'spot_info' &&
-                      inspectedTargetSpot && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const reportId = inspectedLiveReport.id;
-                            setInspectedReport(null);
-                            handleOpenEditModal(inspectedTargetSpot, reportId);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs font-semibold transition-colors cursor-pointer"
+            {filteredReports.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-500">
+                No {reportFilter === 'All' ? '' : reportFilter.toLowerCase()}{' '}
+                reports.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {filteredReports.map((report) => (
+                  <article
+                    key={report.id}
+                    className="rounded-xl border border-slate-200 p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            report.type === 'review'
+                              ? 'bg-purple-50 text-purple-700'
+                              : 'bg-amber-50 text-amber-800'
+                          }`}
                         >
-                          <Pencil className="w-3.5 h-3.5" />
-                          <span>Edit Spot &amp; Resolve</span>
-                        </button>
-                      )}
+                          {report.type === 'review'
+                            ? 'Flagged review'
+                            : 'Spot information'}
+                        </span>
+                        <h3 className="mt-2 font-bold text-[#0A2E52]">
+                          {report.spotName}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {report.category} · Reported by{' '}
+                          {report.reporterName || 'Pasig visitor'}
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                        {report.status}
+                      </span>
+                    </div>
 
-                    {inspectedLiveReport.type === 'review' &&
-                      inspectedLiveReview && (
+                    {report.suggestedCorrection && (
+                      <p className="mt-3 text-sm text-slate-700">
+                        <strong>Suggested correction:</strong>{' '}
+                        {report.suggestedCorrection}
+                      </p>
+                    )}
+                    {report.details && (
+                      <p className="mt-2 whitespace-pre-line text-sm text-slate-600">
+                        {report.details}
+                      </p>
+                    )}
+                    {report.type === 'review' && report.reviewId && (
+                      <blockquote className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                        <p className="mb-1 text-xs font-semibold text-slate-500">
+                          {report.reviewAuthor || 'Visitor'} ·{' '}
+                          {report.reviewRating}/5
+                        </p>
+                        {report.reviewComment || 'Review content is unavailable.'}
+                      </blockquote>
+                    )}
+
+                    {report.status === 'Pending' && (
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {report.type === 'spot_info' ? (
+                          <button
+                            type="button"
+                            onClick={() => openReportSpot(report)}
+                            className="rounded-lg bg-[#0A2E52] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#07213C]"
+                          >
+                            Edit spot and resolve
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleReportStatus(report, 'Resolved', true)
+                            }
+                            className="rounded-lg bg-[#0A2E52] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#07213C]"
+                          >
+                            Remove review and resolve
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() =>
-                            setReportActionTarget({
-                              report: inspectedLiveReport,
-                              removeReview: true,
-                            })
+                            handleReportStatus(report, 'Dismissed')
                           }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                          className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Remove Review &amp; Resolve</span>
+                          Dismiss
                         </button>
-                      )}
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleResolveOrDismissReport(
-                          inspectedLiveReport.id,
-                          'Resolved',
-                          'Report marked resolved'
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Mark Resolved</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleResolveOrDismissReport(
-                          inspectedLiveReport.id,
-                          'Dismissed',
-                          'Report dismissed'
-                        )
-                      }
-                      className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                      Dismiss
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleResolveOrDismissReport(
-                          inspectedLiveReport.id,
-                          'Pending',
-                          'Report reopened'
-                        )
-                      }
-                      className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-                    >
-                      Reopen
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        deleteReport(inspectedLiveReport.id);
-                        setInspectedReport(null);
-                        showToast({
-                          type: 'info',
-                          title: 'Report entry deleted',
-                          message:
-                            'The report entry has been removed from the log.',
-                        });
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 bg-red-50/70 text-xs font-semibold text-red-600 hover:bg-red-100 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete Entry</span>
-                    </button>
-                  </>
-                )}
+                      </div>
+                    )}
+                  </article>
+                ))}
               </div>
-            </div>
-          </div>
-        </div>
-      )}
+            )}
+          </section>
+        )}
+      </div>
 
-      {/* ==================== FULL-SCREEN MEDIA LIGHTBOX ==================== */}
-      {lightbox && lightbox.items[lightbox.index] && (
+      {showEditor && (
         <div
           role="dialog"
           aria-modal="true"
-          onClick={() => setLightbox(null)}
-          className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4"
+          onClick={() => setShowEditor(false)}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative max-w-3xl w-full flex flex-col items-center"
+          <section
+            className="my-auto w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:p-7"
+            onClick={(event) => event.stopPropagation()}
           >
-            <button
-              type="button"
-              onClick={() => setLightbox(null)}
-              aria-label="Close media viewer"
-              className="self-end mb-2.5 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="relative w-full max-h-[78vh] rounded-xl overflow-hidden bg-black flex items-center justify-center">
-              {lightbox.items[lightbox.index].type === 'image' ? (
-                <img
-                  src={lightbox.items[lightbox.index].url}
-                  alt={
-                    lightbox.items[lightbox.index].name || 'Review attachment'
-                  }
-                  className="max-h-[78vh] w-auto object-contain"
-                />
-              ) : (
-                <video
-                  src={lightbox.items[lightbox.index].url}
-                  controls
-                  autoPlay
-                  playsInline
-                  className="max-h-[78vh] w-full object-contain"
-                />
-              )}
-
-              {lightbox.items.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLightbox((prev) => ({
-                        ...prev,
-                        index:
-                          prev.index === 0
-                            ? prev.items.length - 1
-                            : prev.index - 1,
-                      }))
-                    }
-                    aria-label="Previous attachment"
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-md cursor-pointer"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLightbox((prev) => ({
-                        ...prev,
-                        index:
-                          prev.index === prev.items.length - 1
-                            ? 0
-                            : prev.index + 1,
-                      }))
-                    }
-                    aria-label="Next attachment"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-md cursor-pointer"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </>
-              )}
-            </div>
-
-            <p className="mt-2.5 text-xs text-white/75">
-              {lightbox.index + 1} of {lightbox.items.length}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== PASIGSPOT ADMIN GUIDE MODAL ==================== */}
-      {isGuideOpen && (
-        <div
-          onClick={() => setIsGuideOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="pasigspot-admin-guide-title"
-          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl border border-slate-200/90 shadow-2xl w-full max-w-[540px] max-h-[92vh] flex flex-col overflow-hidden my-auto"
-          >
-            {/* Header */}
-            <div className="px-6 sm:px-7 pt-6 sm:pt-7 pb-3 flex items-start justify-between gap-4">
+            <div className="mb-5 flex items-start justify-between gap-3">
               <div>
-                <h2
-                  id="pasigspot-admin-guide-title"
-                  className="text-xl font-bold text-[#0A2E52] tracking-tight"
-                >
-                  PasigSpot admin guide
+                <h2 className="text-xl font-bold text-[#0A2E52]">
+                  {spotForm.spot_id ? 'Edit tourist spot' : 'Add tourist spot'}
                 </h2>
-                <p className="text-xs sm:text-[13px] text-slate-500 mt-1.5 leading-relaxed">
-                  New administrator? Follow these steps to keep the directory and
-                  commuter information up to date.
-                </p>
+                {linkedReportId && (
+                  <p className="mt-1 text-sm text-slate-500">
+                    Saving the update will resolve the linked report.
+                  </p>
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setIsGuideOpen(false)}
-                aria-label="Close admin guide"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                onClick={() => setShowEditor(false)}
+                aria-label="Close spot form"
+                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
-                <X className="w-5 h-5" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Steps Body */}
-            <div className="px-6 sm:px-7 pt-2 pb-6 sm:pb-7 overflow-y-auto space-y-3.5">
-              {/* Step 1 */}
-              <div className="rounded-xl bg-[#F4F7FB] border border-slate-200/70 p-4 sm:p-5">
-                <h3 className="text-sm font-bold text-[#0A2E52]">
-                  1. Add a tourist spot
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed mt-1.5">
-                  Select Add New Spot. Enter the name, barangay, category,
-                  entrance fee, operating hours, description, status, and
-                  commute information. If you use AI auto-fill, review the
-                  suggested details before saving the listing.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsGuideOpen(false);
-                    handleOpenCreateModal();
-                  }}
-                  className="w-full mt-3.5 py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-xs font-bold text-[#0A2E52] text-center shadow-2xs transition-colors cursor-pointer"
-                >
-                  Add a new spot →
-                </button>
-              </div>
-
-              {/* Step 2 */}
-              <div className="rounded-xl bg-[#F4F7FB] border border-slate-200/70 p-4 sm:p-5">
-                <h3 className="text-sm font-bold text-[#0A2E52]">
-                  2. Update or remove a listing
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed mt-1.5">
-                  In the dashboard, find a destination and select Edit. Update
-                  its details, fees, or hours, and set its status to Open or
-                  Temporarily Closed as needed. Save your changes. For outdated
-                  entries, select Delete and review the confirmation before
-                  proceeding.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsGuideOpen(false);
-                    setActiveTab('spots');
-                  }}
-                  className="w-full mt-3.5 py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-xs font-bold text-[#0A2E52] text-center shadow-2xs transition-colors cursor-pointer"
-                >
-                  Open dashboard →
-                </button>
-              </div>
-
-              {/* Step 3 */}
-              <div className="rounded-xl bg-[#F4F7FB] border border-slate-200/70 p-4 sm:p-5">
-                <h3 className="text-sm font-bold text-[#0A2E52]">
-                  3. Review visitor reports &amp; advisories
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed mt-1.5">
-                  Check the Visitor Reports tab to act on outdated spot hours or
-                  fees, and moderate flagged reviews. Use Live Ferry Advisory to
-                  broadcast schedule updates to commuters.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsGuideOpen(false);
-                    setActiveTab('reports');
-                  }}
-                  className="w-full mt-3.5 py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 text-xs font-bold text-[#0A2E52] text-center shadow-2xs transition-colors cursor-pointer"
-                >
-                  Open visitor reports →
-                </button>
-              </div>
-
-              {/* Footer Reminder */}
-              <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
-                Before you publish: Verify destination details and commuter
-                advisories. Always review AI-generated information.
+            {actionError && (
+              <p role="alert" className="mb-4 text-sm text-red-700">
+                {actionError}
               </p>
-            </div>
-          </div>
-        </div>
-      )}
+            )}
 
-      {/* ==================== ADD / EDIT DESTINATION MODAL ==================== */}
-      {isEditorOpen && (
-        <div
-          onClick={() => setIsEditorOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4 overflow-y-auto"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl border border-slate-200/90 shadow-2xl w-full max-w-[620px] max-h-[90vh] flex flex-col overflow-hidden my-auto"
-          >
-            {/* Clean Modal Header */}
-            <div className="px-6 sm:px-8 pt-6 sm:pt-7 pb-3 flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-xl sm:text-[22px] font-bold text-[#0A2E52] tracking-tight">
-                  {isEditing ? 'Edit Destination' : 'Add New Tourist Spot'}
-                </h2>
-                <p className="text-xs sm:text-[13px] text-slate-500 mt-1">
-                  {resolvingReportId
-                    ? 'Saving your changes will automatically mark the visitor report as Resolved.'
-                    : isEditing
-                    ? 'Choose whether to update destination details manually or let AI research and update them.'
-                    : 'Add a place worth discovering—and help visitors get there.'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsEditorOpen(false)}
-                aria-label="Close modal"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Scrollable Form Body */}
-            <form
-              onSubmit={handleSaveSpotSubmit}
-              className="px-6 sm:px-8 pt-2 pb-6 sm:pb-7 overflow-y-auto space-y-4 text-sm"
-            >
-              {/* Mode Switcher: Manual vs. AI Research & Auto-Fill / Update */}
-              <div className="rounded-xl bg-[#F4F7FB] border border-slate-200/80 p-3.5 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="w-4 h-4 text-[#1D5B96]" />
-                    <span className="text-xs font-bold text-[#0A2E52]">
-                      {isEditing ? 'Update Method' : 'Entry Method'}
-                    </span>
-                  </div>
-
-                  <div className="inline-flex rounded-xl bg-white border border-slate-200 p-1">
-                    <button
-                      type="button"
-                      onClick={() => setEditorMode('manual')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        editorMode === 'manual'
-                          ? 'bg-[#0A2E52] text-white'
-                          : 'text-slate-600 hover:text-[#0A2E52]'
-                      }`}
-                    >
-                      Manual
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditorMode('ai')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        editorMode === 'ai'
-                          ? 'bg-[#0A2E52] text-white'
-                          : 'text-slate-600 hover:text-[#0A2E52]'
-                      }`}
-                    >
-                      {isEditing ? 'AI Update' : 'AI Auto-Fill'}
-                    </button>
-                  </div>
-                </div>
-
-                {editorMode === 'ai' && (
-                  <div className="pt-2.5 border-t border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-semibold text-slate-600">Scope:</span>
-                      <button
-                        type="button"
-                        onClick={() => setAiUpdateScope('all')}
-                        className={`px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                          aiUpdateScope === 'all'
-                            ? 'bg-[#EEF4F9] border-[#1D5B96] text-[#0A2E52]'
-                            : 'bg-white border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {isEditing ? 'Update all details' : 'Fill all details'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAiUpdateScope('empty')}
-                        className={`px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                          aiUpdateScope === 'empty'
-                            ? 'bg-[#EEF4F9] border-[#1D5B96] text-[#0A2E52]'
-                            : 'bg-white border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        Fill empty fields only
-                      </button>
+            <form onSubmit={handleSaveSpot} className="grid gap-4 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-600">
+                Spot name *
+                <input
+                  required
+                  value={spotForm.name}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      name: event.target.value,
+                    }))
+                  }
+                  className={fieldClassName}
+                />
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                Barangay *
+                <input
+                  required
+                  value={spotForm.barangay}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      barangay: event.target.value,
+                    }))
+                  }
+                  className={fieldClassName}
+                />
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                Category *
+                <select
+                  required
+                  value={spotForm.category}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      category: event.target.value,
+                    }))
+                  }
+                  className={fieldClassName}
+                >
+                  {CATEGORIES.map((category) => (
+                    <option key={category}>{category}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                Entrance fee (₱; leave blank if unknown)
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={spotForm.entrance_fee ?? ''}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      entrance_fee: event.target.value,
+                    }))
+                  }
+                  className={fieldClassName}
+                />
+              </label>
+              <fieldset className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                <legend>Operating hours</legend>
+                <label className="mt-2 inline-flex items-center gap-2 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={scheduleEnabled}
+                    onChange={(event) => {
+                      setScheduleEnabled(event.target.checked);
+                      setScheduleModified(true);
+                    }}
+                    className="h-4 w-4 accent-[#0A2E52]"
+                  />
+                  Add an operating schedule
+                </label>
+                {!scheduleEnabled && spotForm.operating_hours && (
+                  <p className="mt-2 font-normal text-slate-500">
+                    Current saved schedule: {spotForm.operating_hours}
+                  </p>
+                )}
+                {scheduleEnabled && (
+                  <div className="mt-3 rounded-xl border border-slate-200 p-3">
+                    <p className="mb-2 font-semibold">Open days</p>
+                    <div className="flex flex-wrap gap-2">
+                      {WEEKDAYS.map((day) => (
+                        <label
+                          key={day.value}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 font-medium"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={scheduleDays.includes(day.value)}
+                            onChange={(event) => {
+                              setScheduleModified(true);
+                              setScheduleDays((current) =>
+                                event.target.checked
+                                  ? [...current, day.value]
+                                  : current.filter((value) => value !== day.value)
+                              );
+                            }}
+                            className="h-3.5 w-3.5 accent-[#0A2E52]"
+                          />
+                          {day.label}
+                        </label>
+                      ))}
                     </div>
-
-                    <button
-                      type="button"
-                      disabled={isAiResearching}
-                      onClick={() => handleRunAiAutoFill()}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
-                    >
-                      {isAiResearching ? (
-                        <>
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>Researching...</span>
-                        </>
-                      ) : (
-                        <span>
-                          {isEditing
-                            ? 'Research & Update'
-                            : 'Research & Auto-Fill'}
-                        </span>
-                      )}
-                    </button>
+                    <label className="mt-3 inline-flex items-center gap-2 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={openAllDay}
+                        onChange={(event) => {
+                          setOpenAllDay(event.target.checked);
+                          setScheduleModified(true);
+                        }}
+                        className="h-4 w-4 accent-[#0A2E52]"
+                      />
+                      Open 24 hours
+                    </label>
+                    {!openAllDay && (
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <label>
+                          Opens at
+                          <input
+                            type="time"
+                            value={opensAt}
+                            onChange={(event) => {
+                              setOpensAt(event.target.value);
+                              setScheduleModified(true);
+                            }}
+                            className={fieldClassName}
+                          />
+                        </label>
+                        <label>
+                          Closes at
+                          <input
+                            type="time"
+                            value={closesAt}
+                            onChange={(event) => {
+                              setClosesAt(event.target.value);
+                              setScheduleModified(true);
+                            }}
+                            className={fieldClassName}
+                          />
+                        </label>
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
-
-              {/* AI Verification Banner when AI has populated details */}
-              {aiResearchBanner && (
-                <div className="rounded-xl bg-[#EEF4F9] border border-[#DCE8F5] px-4 py-3 flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-bold text-[#0A2E52]">
-                      {aiResearchBanner.source} • {aiResearchBanner.count} fields
-                      populated
-                    </p>
-                    <p className="text-xs text-[#1D5B96] mt-0.5">
-                      Review the suggested details below and edit any field
-                      manually before saving.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setAiResearchBanner(null)}
-                    aria-label="Dismiss AI notice"
-                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-
-              {/* Spot Name */}
-              <div>
-                <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                  Spot Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formState.name}
-                  onChange={(e) =>
-                    setFormState({ ...formState, name: e.target.value })
+              </fieldset>
+              <label className="text-xs font-semibold text-slate-600">
+                Status
+                <select
+                  value={spotForm.status}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      status: event.target.value,
+                    }))
                   }
-                  placeholder="e.g., Capitol Commons Park"
-                  className={inputClassName}
-                />
-              </div>
-
-              {/* Barangay & Category */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                    Barangay *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formState.barangay}
-                    onChange={(e) =>
-                      setFormState({ ...formState, barangay: e.target.value })
-                    }
-                    placeholder="e.g., Oranbo"
-                    className={inputClassName}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                    Category
-                  </label>
-                  <select
-                    value={formState.category}
-                    onChange={(e) =>
-                      setFormState({ ...formState, category: e.target.value })
-                    }
-                    className={inputClassName}
-                  >
-                    {CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Street Address */}
-              <div>
-                <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                  Street Address
-                </label>
-                <input
-                  type="text"
-                  value={formState.address}
-                  onChange={(e) =>
-                    setFormState({ ...formState, address: e.target.value })
-                  }
-                  placeholder="e.g., Meralco Ave. cor. Shaw Blvd., Brgy. Oranbo, Pasig City"
-                  className={inputClassName}
-                />
-              </div>
-
-              {/* Entrance Fee & Operating Hours */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                    Entrance Fee (₱, 0 = Free)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={formState.entrance_fee}
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        entrance_fee: e.target.value,
-                      })
-                    }
-                    className={inputClassName}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                    Operating Hours
-                  </label>
-                  <input
-                    type="text"
-                    value={formState.operating_hours}
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        operating_hours: e.target.value,
-                      })
-                    }
-                    placeholder="e.g., 6:00 AM – 10:00 PM (Daily)"
-                    className={inputClassName}
-                  />
-                </div>
-              </div>
-
-              {/* Status & Admission Policy Label */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                    Status
-                  </label>
-                  <select
-                    value={formState.status}
-                    onChange={(e) =>
-                      setFormState({ ...formState, status: e.target.value })
-                    }
-                    className={inputClassName}
-                  >
-                    <option value="Open">Open</option>
-                    <option value="Closed">Closed</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                    Admission Policy Label
-                  </label>
-                  <input
-                    type="text"
-                    value={formState.entrance_fee_label}
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        entrance_fee_label: e.target.value,
-                      })
-                    }
-                    placeholder="e.g., Free | Paid Amenities"
-                    className={inputClassName}
-                  />
-                </div>
-              </div>
-
-              {/* Conditional Closure Note */}
-              {formState.status === 'Closed' && (
-                <div>
-                  <label className="block text-xs font-bold text-red-700 mb-1.5">
-                    Temporary Closure Advisory Note
-                  </label>
-                  <input
-                    type="text"
-                    value={formState.closure_note}
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        closure_note: e.target.value,
-                      })
-                    }
-                    placeholder="Explain reason or expected reopening date..."
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-red-50/70 border border-red-200 text-sm text-red-900 focus:outline-none focus:border-red-400"
-                  />
-                </div>
-              )}
-
-              {/* Spot Details Visual Preview */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-bold text-[#0A2E52]">
-                    Spot Details Visual
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                    <ImageIcon className="w-3.5 h-3.5 text-[#1D5B96]" />
-                    Auto-aligned with Spot Details
-                  </span>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 flex items-center gap-3.5">
-                  <div className="w-24 h-16 rounded-lg overflow-hidden border border-slate-200 bg-white shrink-0">
-                    <SpotImage
-                      spot={previewSpot}
-                      theme={getCategoryTheme(formState.category)}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#0A2E52]">
-                      {isEditing &&
-                      (formState.image_url ||
-                        (Array.isArray(formState.gallery) &&
-                          formState.gallery.some((g) => g.url)))
-                        ? 'Curated Spot Gallery Active'
-                        : `${formState.category} Visual Theme`}
-                    </p>
-                    <p className="text-[11px] text-slate-500 leading-relaxed mt-0.5">
-                      Image uploads are disabled. Visuals on the Spot Details
-                      page automatically match this destination&apos;s category
-                      and curated directory gallery.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Tagline */}
-              <div>
-                <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                  Tagline
-                </label>
-                <input
-                  type="text"
-                  value={formState.tagline}
-                  onChange={(e) =>
-                    setFormState({ ...formState, tagline: e.target.value })
-                  }
-                  placeholder="Short one-line summary..."
-                  className={inputClassName}
-                />
-              </div>
-
-              {/* Destination Overview */}
-              <div>
-                <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                  Destination Overview
-                </label>
-                <textarea
-                  rows={3}
-                  value={formState.description}
-                  onChange={(e) =>
-                    setFormState({
-                      ...formState,
-                      description: e.target.value,
-                    })
-                  }
-                  placeholder="Describe the history, vibe, and visitor experience..."
-                  className={inputClassName}
-                />
-              </div>
-
-              {/* Highlights / Attractions */}
-              <div>
-                <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                  Highlights / Attractions (comma-separated)
-                </label>
-                <input
-                  type="text"
-                  value={formState.highlightsText}
-                  onChange={(e) =>
-                    setFormState({
-                      ...formState,
-                      highlightsText: e.target.value,
-                    })
-                  }
-                  placeholder="e.g., Heritage Gallery, River Promenade, Guided Tours"
-                  className={inputClassName}
-                />
-              </div>
-
-              {/* Grouped Sakay & Ferry Section Card */}
-              <div className="rounded-xl bg-[#EEF4F9]/80 border border-[#DCE8F5] p-4 sm:p-5 space-y-4">
-                <p className="text-xs font-bold text-[#0A2E52]">
-                  Sakay &amp; Ferry Commute Guide
-                </p>
-
-                <div
-                  className={`grid grid-cols-1 ${
-                    Number(formState.is_ferry_accessible) === 1
-                      ? 'sm:grid-cols-2'
-                      : ''
-                  } gap-4`}
+                  className={fieldClassName}
                 >
-                  <div>
-                    <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                      Pasig River Ferry Access
-                    </label>
-                    <select
-                      value={formState.is_ferry_accessible}
-                      onChange={(e) =>
-                        setFormState({
-                          ...formState,
-                          is_ferry_accessible: Number(e.target.value),
-                        })
-                      }
-                      className={inputClassName}
-                    >
-                      <option value={1}>Accessible via Pasig Ferry</option>
-                      <option value={0}>Not directly ferry-accessible</option>
-                    </select>
-                  </div>
-
-                  {Number(formState.is_ferry_accessible) === 1 && (
-                    <div>
-                      <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                        Nearest Ferry Terminal
-                      </label>
-                      <select
-                        value={formState.nearest_ferry_station}
-                        onChange={(e) =>
-                          setFormState({
-                            ...formState,
-                            nearest_ferry_station: e.target.value,
-                          })
-                        }
-                        className={inputClassName}
-                      >
-                        {FERRY_STATIONS.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
+                  <option>Open</option>
+                  <option>Closed</option>
+                  <option>Unverified</option>
+                </select>
+              </label>
+              {spotForm.status === 'Closed' && (
+                <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                  Reason for closure *
+                  <textarea
+                    required
+                    rows={2}
+                    maxLength={500}
+                    value={spotForm.closed_reason}
+                    onChange={(event) =>
+                      setSpotForm((current) => ({
+                        ...current,
+                        closed_reason: event.target.value,
+                      }))
+                    }
+                    className={fieldClassName}
+                  />
+                </label>
+              )}
+              <div className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                Spot image
+                <div className="mt-1.5 flex flex-wrap items-center gap-4">
+                  {spotForm.image_url ? (
+                    <img
+                      src={spotForm.image_url}
+                      alt="Tourist spot preview"
+                      className="h-24 w-36 rounded-lg border border-slate-200 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-24 w-36 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-slate-400">
+                      <ImagePlus className="h-6 w-6" />
                     </div>
                   )}
-                </div>
-
-                {Number(formState.is_ferry_accessible) === 1 && (
-                  <div>
-                    <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                      Ferry Commuter Instructions
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={formState.ferry_guide}
-                      onChange={(e) =>
-                        setFormState({
-                          ...formState,
-                          ferry_guide: e.target.value,
-                        })
-                      }
-                      placeholder="e.g., Alight at San Joaquin Station, then take a Pasig Palengke jeepney. Fare: ₱13."
-                      className={inputClassName}
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-[#0A2E52] hover:bg-slate-50">
+                    <ImagePlus className="h-4 w-4" />
+                    {uploadingImage ? 'Uploading…' : 'Choose image'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleImageUpload}
+                      disabled={uploadingImage}
+                      className="sr-only"
                     />
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-bold text-[#0A2E52] mb-1.5">
-                    Jeepney &amp; Tricycle Commuter Instructions
                   </label>
-                  <textarea
-                    rows={2}
-                    value={formState.jeepney_guide}
-                    onChange={(e) =>
-                      setFormState({
-                        ...formState,
-                        jeepney_guide: e.target.value,
-                      })
-                    }
-                    placeholder="e.g., From MRT Shaw Crossing, ride a Pasig Palengke jeepney. Fare: ₱15."
-                    className={inputClassName}
-                  />
+                  <p className="text-xs font-normal text-slate-500">
+                    PNG, JPEG, or WebP; maximum 5 MB.
+                  </p>
                 </div>
               </div>
-
-              {/* Clean Footer Action Row */}
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsEditorOpen(false)}
-                  className="px-6 py-2.5 rounded-xl bg-white border border-slate-300 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-xs sm:text-sm font-semibold shadow-2xs transition-colors cursor-pointer"
-                >
-                  {isEditing ? 'Save Destination' : 'Save Tourist Spot'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== TEMPORARY CLOSURE NOTE MODAL ==================== */}
-      {closureTarget && (
-        <div
-          onClick={() => setClosureTarget(null)}
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-2xs flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-md p-6"
-          >
-            <div className="flex items-start gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-[#0A2E52]">
-                  Mark {closureTarget.name} as Closed?
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Add a brief notice explaining why the spot is temporarily
-                  closed to visitors.
+              <div className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                Photo gallery
+                <p className="mt-1 font-normal text-slate-500">
+                  Add up to {MAX_GALLERY_IMAGES} photos. Visitors can open each
+                  photo larger from the spot page.
                 </p>
+                {spotForm.gallery_urls.length > 0 ? (
+                  <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {spotForm.gallery_urls.map((imageUrl, index) => (
+                      <div
+                        key={imageUrl}
+                        className="relative aspect-[4/3] overflow-hidden rounded-lg border border-slate-200 bg-slate-100"
+                      >
+                        <img
+                          src={imageUrl}
+                          alt={`${spotForm.name || 'Spot'} gallery photo ${index + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSpotForm((current) => ({
+                              ...current,
+                              gallery_urls: current.gallery_urls.filter(
+                                (url) => url !== imageUrl
+                              ),
+                            }))
+                          }
+                          aria-label={`Remove gallery photo ${index + 1}`}
+                          className="absolute right-2 top-2 rounded-full bg-white/95 p-1.5 text-slate-600 shadow hover:text-red-600"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-3 rounded-lg border border-dashed border-slate-300 px-3 py-5 text-center font-normal text-slate-500">
+                    No gallery photos added yet.
+                  </p>
+                )}
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <label
+                    className={`inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-[#0A2E52] ${
+                      uploadingImage ||
+                      spotForm.gallery_urls.length >= MAX_GALLERY_IMAGES
+                        ? 'cursor-not-allowed opacity-50'
+                        : 'cursor-pointer hover:bg-slate-50'
+                    }`}
+                  >
+                    <ImagePlus className="h-4 w-4" />
+                    {uploadingImage ? 'Uploading…' : 'Add gallery photos'}
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      multiple
+                      onChange={handleGalleryUpload}
+                      disabled={
+                        uploadingImage ||
+                        spotForm.gallery_urls.length >= MAX_GALLERY_IMAGES
+                      }
+                      className="sr-only"
+                    />
+                  </label>
+                  <span className="font-normal text-slate-500">
+                    {spotForm.gallery_urls.length}/{MAX_GALLERY_IMAGES} photos
+                  </span>
+                </div>
               </div>
-            </div>
-
-            <form onSubmit={handleConfirmCloseSpot} className="space-y-4">
-              <textarea
-                rows={3}
-                value={closureNoteInput}
-                onChange={(e) => setClosureNoteInput(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 text-xs sm:text-sm text-slate-800 focus:outline-none focus:border-[#0A2E52]"
-                placeholder="e.g., Closed for scheduled grounds maintenance until Monday."
-              />
-
-              <div className="flex justify-end gap-2.5">
+              <label className="text-xs font-semibold text-slate-600">
+                Contact phone
+                <input
+                  type="tel"
+                  maxLength={40}
+                  value={spotForm.contact_phone || ''}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      contact_phone: event.target.value,
+                    }))
+                  }
+                  className={fieldClassName}
+                />
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                Contact email
+                <input
+                  type="email"
+                  maxLength={254}
+                  value={spotForm.contact_email || ''}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      contact_email: event.target.value,
+                    }))
+                  }
+                  className={fieldClassName}
+                />
+              </label>
+              <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                Facebook page URL
+                <input
+                  type="url"
+                  maxLength={512}
+                  value={spotForm.facebook_url || ''}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      facebook_url: event.target.value,
+                    }))
+                  }
+                  placeholder="https://www.facebook.com/..."
+                  className={fieldClassName}
+                />
+              </label>
+              <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
+                Description
+                <textarea
+                  rows={4}
+                  value={spotForm.description}
+                  onChange={(event) =>
+                    setSpotForm((current) => ({
+                      ...current,
+                      description: event.target.value,
+                    }))
+                  }
+                  className={fieldClassName}
+                />
+              </label>
+              <div className="flex justify-end gap-2 sm:col-span-2">
                 <button
                   type="button"
-                  onClick={() => setClosureTarget(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  onClick={() => setShowEditor(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer"
+                  disabled={uploadingImage}
+                  className="rounded-xl bg-[#0A2E52] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#07213C] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Confirm Closure
+                  Save spot
                 </button>
               </div>
             </form>
-          </div>
+          </section>
         </div>
       )}
 
-      {/* Delete Destination Confirm Modal */}
       <ConfirmModal
         isOpen={Boolean(spotToDelete)}
-        title="Delete this destination?"
+        title="Remove this tourist spot?"
         description={
           spotToDelete
-            ? `${spotToDelete.name} will be permanently removed from the PasigSpot directory.`
+            ? `${spotToDelete.name} will be removed from the directory.`
             : ''
         }
-        confirmLabel="Delete destination"
+        confirmLabel="Remove spot"
         cancelLabel="Cancel"
-        onConfirm={handleConfirmDeleteSpot}
+        onConfirm={handleDeleteSpot}
         onCancel={() => setSpotToDelete(null)}
       />
 
-      {/* Reset Defaults Confirm Modal */}
       <ConfirmModal
-        isOpen={isResetConfirmOpen}
-        title="Restore default Pasig destinations?"
-        description="This will reset all custom edits, added spots, and closure statuses back to the original Pasig City directory."
-        confirmLabel="Restore defaults"
-        cancelLabel="Cancel"
-        onConfirm={handleConfirmResetDefaults}
-        onCancel={() => setIsResetConfirmOpen(false)}
-      />
-
-      {/* Delete Review Confirm Modal */}
-      <ConfirmModal
-        isOpen={Boolean(reviewToDelete)}
+        isOpen={Boolean(reviewToHide)}
         title="Remove this review?"
-        description={
-          reviewToDelete
-            ? `The review by ${reviewToDelete.author} on ${reviewToDelete.spotName} will be removed.`
-            : ''
-        }
+        description="The review will no longer appear to visitors."
         confirmLabel="Remove review"
         cancelLabel="Cancel"
-        onConfirm={handleConfirmDeleteReview}
-        onCancel={() => setReviewToDelete(null)}
+        onConfirm={handleHideReview}
+        onCancel={() => setReviewToHide(null)}
       />
-
-      {/* Remove Flagged Review & Resolve Report Confirm Modal */}
-      <ConfirmModal
-        isOpen={Boolean(reportActionTarget)}
-        title="Remove flagged review and resolve report?"
-        description={
-          reportActionTarget?.report
-            ? `The review by ${
-                reportActionTarget.report.reviewAuthor || 'this visitor'
-              } on ${
-                reportActionTarget.report.spotName
-              } will be removed and the report will be marked Resolved.`
-            : ''
-        }
-        confirmLabel="Remove review & resolve"
-        cancelLabel="Cancel"
-        onConfirm={handleConfirmReportReviewRemoval}
-        onCancel={() => setReportActionTarget(null)}
-      />
-    </div>
+    </main>
   );
 }

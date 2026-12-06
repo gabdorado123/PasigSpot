@@ -1,42 +1,31 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BrowserRouter,
-  Routes,
-  Route,
   Navigate,
+  Route,
+  Routes,
   useLocation,
   useNavigate,
 } from 'react-router-dom';
 import { Bookmark, X } from 'lucide-react';
 import Navbar from './components/NavBar';
+import ConfirmModal from './components/ConfirmModal';
 import LandingPage from './pages/LandingPage';
 import ExplorePage from './pages/ExplorePage';
 import SavedSpotsPage from './pages/SavedSpotsPage';
 import SpotDetailsPage from './pages/SpotDetailsPage';
-import FerryGuidePage from './pages/FerryGuidePage';
-import ProfilePage from './pages/ProfilePage';
-import AvatarCropPage from './pages/AvatarCropPage';
-import AccountSettingsPage from './pages/AccountSettingsPage';
+import LoginPage from './pages/LogInPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import NotFoundPage from './pages/NotFoundPage';
 import UnauthorizedPage from './pages/UnauthorizedPage';
-import ConfirmModal from './components/ConfirmModal';
-import {
-  RouteProgressBar,
-  NetworkStatusBanner,
-} from './components/LoadingPrimitives';
 import { ToastProvider } from './context/ToastContext';
 import { useToast } from './context/useToast';
-import { getSpots } from './data/pasigSpotsStore';
-import LoginPage from './pages/LogInPage';
-
-function getInitials(name) {
-  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-  return (parts[0] || 'GD').slice(0, 2).toUpperCase();
-}
+import { getCurrentUser, signOut } from './api/auth';
+import {
+  addBookmark,
+  getBookmarks,
+  removeBookmark,
+} from './data/bookmarks';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -48,16 +37,18 @@ function ScrollToTop() {
   return null;
 }
 
-function RequireAuth({ user, children }) {
+function RequireAuth({ user, checked, children }) {
   const location = useLocation();
+  if (!checked) return null;
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
   return children;
 }
 
-function RequireAdmin({ user, children }) {
+function RequireAdmin({ user, checked, children }) {
   const location = useLocation();
+  if (!checked) return null;
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
@@ -71,164 +62,167 @@ function AppContent() {
   const navigate = useNavigate();
   const location = useLocation();
   const { showToast } = useToast();
-
-  const [user, setUser] = useState(() => {
-    try {
-      const storedUser = localStorage.getItem('pasigspot_user');
-      return storedUser ? JSON.parse(storedUser) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  const [savedIds, setSavedIds] = useState(() => {
-    try {
-      const stored = localStorage.getItem('pasigspot_saved_ids');
-      return stored ? JSON.parse(stored) : [1, 2, 3];
-    } catch {
-      return [1, 2, 3];
-    }
-  });
-
+  const [user, setUser] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [savedIds, setSavedIds] = useState([]);
   const [showSignInModal, setShowSignInModal] = useState(false);
   const [spotToRemove, setSpotToRemove] = useState(null);
   const [showSignOutModal, setShowSignOutModal] = useState(false);
 
-  const isAuthPage =
-    location.pathname === '/login' ||
-    location.pathname === '/register' ||
-    location.pathname === '/forgot-password';
+  useEffect(() => {
+    let active = true;
+    getCurrentUser()
+      .then((currentUser) => {
+        if (active) setUser(currentUser);
+      })
+      .catch((error) => {
+        if (active) {
+          showToast({
+            type: 'error',
+            title: 'Unable to check your session',
+            message: error.message,
+          });
+        }
+      })
+      .finally(() => {
+        if (active) setAuthChecked(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [showToast]);
 
   useEffect(() => {
-    try {
-      if (user) {
-        localStorage.setItem('pasigspot_user', JSON.stringify(user));
-      } else {
-        localStorage.removeItem('pasigspot_user');
-      }
-    } catch {
-      // Ignore storage errors
+    if (!user) {
+      setSavedIds([]);
+      return undefined;
     }
-  }, [user]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('pasigspot_saved_ids', JSON.stringify(savedIds));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [savedIds]);
+    let active = true;
+    getBookmarks()
+      .then((ids) => {
+        if (active) setSavedIds(ids);
+      })
+      .catch((error) => {
+        if (active) {
+          showToast({
+            type: 'error',
+            title: 'Unable to load saved spots',
+            message: error.message,
+          });
+        }
+      });
 
-  const handleToggleSave = (spotId) => {
+    return () => {
+      active = false;
+    };
+  }, [user, showToast]);
+
+  const handleToggleSave = async (spotId, spot) => {
     if (!user) {
       setShowSignInModal(true);
       return;
     }
 
-    const targetSpot = getSpots().find((s) => s.spot_id === spotId);
-
-    // Prompt before removing an already-saved spot
-    if (savedIds.includes(spotId)) {
-      if (targetSpot) {
-        setSpotToRemove(targetSpot);
-        return;
+    try {
+      if (savedIds.includes(spotId)) {
+        await removeBookmark(spotId);
+        setSavedIds((current) => current.filter((id) => id !== spotId));
+        setSpotToRemove(null);
+        showToast({
+          type: 'info',
+          title: 'Removed from saved spots',
+          message: `${spot?.name || 'This spot'} was removed from your list.`,
+        });
+      } else {
+        await addBookmark(spotId);
+        setSavedIds((current) =>
+          current.includes(spotId) ? current : [...current, spotId]
+        );
+        showToast({
+          type: 'bookmark',
+          title: 'Saved to your list',
+          message: `${spot?.name || 'This spot'} was added to your saved spots.`,
+        });
       }
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Unable to update saved spots',
+        message: error.message,
+      });
     }
-
-    // Save immediately if not yet bookmarked
-    setSavedIds((prev) => [...prev, spotId]);
-    showToast({
-      type: 'bookmark',
-      title: 'Saved to My Saved Spots',
-      message: targetSpot
-        ? `${targetSpot.name} was added to your shortlist.`
-        : 'Destination added to your shortlist.',
-    });
   };
 
-  const confirmRemoveSpot = () => {
+  const handleRequestRemove = (spot) => {
+    setSpotToRemove(spot);
+  };
+
+  const confirmRemoveSpot = async () => {
     if (!spotToRemove) return;
-    const removedName = spotToRemove.name;
-    setSavedIds((prev) => prev.filter((id) => id !== spotToRemove.spot_id));
-    setSpotToRemove(null);
-    showToast({
-      type: 'info',
-      title: 'Removed from shortlist',
-      message: `${removedName} was removed from My Saved Spots.`,
-    });
+    await handleToggleSave(spotToRemove.spot_id, spotToRemove);
   };
 
-  const handleClearAllSaved = () => {
-    setSavedIds([]);
-    showToast({
-      type: 'info',
-      title: 'Shortlist cleared',
-      message: 'All saved spots have been removed.',
-    });
+  const handleClearAllSaved = async () => {
+    try {
+      await Promise.all(savedIds.map((spotId) => removeBookmark(spotId)));
+      setSavedIds([]);
+      showToast({
+        type: 'info',
+        title: 'Saved list cleared',
+        message: 'All tourist spots were removed from your saved list.',
+      });
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Unable to clear saved spots',
+        message: error.message,
+      });
+    }
   };
 
-  const handleUpdateUser = (updatedUser) => {
-    const displayName = updatedUser.full_name || updatedUser.name || '';
-    setUser({
-      ...updatedUser,
-      initials: getInitials(displayName),
-    });
+  const handleAuthenticate = (authenticatedUser) => {
+    setUser(authenticatedUser);
+    setAuthChecked(true);
   };
 
-  const handleAuthenticate = (newUser) => {
-    setUser(newUser);
-    const firstName = (newUser?.full_name || newUser?.name || 'Traveler')
-      .trim()
-      .split(/\s+/)[0];
-    showToast({
-      type: 'success',
-      title: `Welcome, ${firstName}!`,
-      message:
-        newUser?.role === 'Admin'
-          ? 'Signed in to PasigSpot Admin Control Center.'
-          : 'You are now signed in to PasigSpot.',
-    });
+  const confirmSignOut = async () => {
+    try {
+      await signOut();
+      setShowSignOutModal(false);
+      setUser(null);
+      setSavedIds([]);
+      navigate('/', { replace: true });
+      showToast({
+        type: 'info',
+        title: 'Signed out',
+        message: 'You have been signed out of PasigSpot.',
+      });
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Unable to sign out',
+        message: error.message,
+      });
+    }
   };
 
-  const handleDeleteAccount = () => {
-    localStorage.removeItem('pasigspot_user');
-    localStorage.removeItem('pasigspot_saved_ids');
-    sessionStorage.removeItem('pasigspot_admin_public_view');
-    setSavedIds([]);
-    setUser(null);
-    navigate('/', { replace: true });
-    showToast({
-      type: 'warning',
-      title: 'Account deleted',
-      message: 'Your local profile and saved spots were removed.',
-    });
-  };
-
-  const confirmSignOut = () => {
-    setShowSignOutModal(false);
-    localStorage.removeItem('pasigspot_user');
-    sessionStorage.removeItem('pasigspot_admin_public_view');
-    setUser(null);
-    navigate('/', { replace: true });
-    showToast({
-      type: 'info',
-      title: 'Signed out',
-      message: 'You have been signed out of PasigSpot.',
-    });
-  };
-
-  const postAuthRedirect = user?.role === 'Admin' ? '/admin' : '/explore';
+  const isAuthPage =
+    location.pathname === '/login' || location.pathname === '/register';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F8FB]">
-      <RouteProgressBar />
+    <div className="flex min-h-screen flex-col bg-[#F6F8FB]">
       <ScrollToTop />
-      <NetworkStatusBanner />
 
       {!isAuthPage && (
         <Navbar
-          savedCount={user ? savedIds.length : 0}
+          savedCount={savedIds.length}
           user={user}
+          isAdminPage={
+            user?.role === 'Admin' &&
+            location.pathname.startsWith('/admin')
+          }
           onLogout={() => setShowSignOutModal(true)}
         />
       )}
@@ -238,138 +232,82 @@ function AppContent() {
           <Route
             path="/"
             element={
-              user ? (
-                <Navigate to={postAuthRedirect} replace />
-              ) : (
-                <LandingPage
-                  savedIds={[]}
-                  onToggleSave={handleToggleSave}
-                  explorePath="/explore"
-                />
-              )
+              <LandingPage
+                savedIds={savedIds}
+                onToggleSave={handleToggleSave}
+                onRequestRemove={handleRequestRemove}
+              />
             }
           />
-
           <Route
             path="/explore"
             element={
               <ExplorePage
-                savedIds={user ? savedIds : []}
+                savedIds={savedIds}
                 onToggleSave={handleToggleSave}
+                onRequestRemove={handleRequestRemove}
               />
             }
           />
-
-          <Route path="/ferry" element={<FerryGuidePage />} />
-
+          <Route
+            path="/spots/:id"
+            element={
+              <SpotDetailsPage
+                savedIds={savedIds}
+                onToggleSave={handleToggleSave}
+                onRequestRemove={handleRequestRemove}
+                user={user}
+              />
+            }
+          />
           <Route
             path="/saved"
             element={
-              <RequireAuth user={user}>
+              <RequireAuth user={user} checked={authChecked}>
                 <SavedSpotsPage
                   savedIds={savedIds}
                   onToggleSave={handleToggleSave}
+                  onRequestRemove={handleRequestRemove}
                   onClearAll={handleClearAllSaved}
                 />
               </RequireAuth>
             }
           />
-
-          <Route
-            path="/spots/:id"
-            element={
-              <SpotDetailsPage
-                savedIds={user ? savedIds : []}
-                onToggleSave={handleToggleSave}
-                user={user}
-              />
-            }
-          />
-
-          <Route
-            path="/profile"
-            element={
-              <RequireAuth user={user}>
-                <ProfilePage
-                  user={user}
-                  savedIds={savedIds}
-                  onUpdateUser={handleUpdateUser}
-                />
-              </RequireAuth>
-            }
-          />
-
-          <Route
-            path="/profile/avatar"
-            element={
-              <RequireAuth user={user}>
-                <AvatarCropPage user={user} onUpdateUser={handleUpdateUser} />
-              </RequireAuth>
-            }
-          />
-
-          <Route
-            path="/settings"
-            element={
-              <RequireAuth user={user}>
-                <AccountSettingsPage
-                  user={user}
-                  onUpdateUser={handleUpdateUser}
-                  savedCount={savedIds.length}
-                  onClearAllSaved={handleClearAllSaved}
-                  onDeleteAccount={handleDeleteAccount}
-                />
-              </RequireAuth>
-            }
-          />
-
           <Route
             path="/login"
             element={
-              user ? (
-                <Navigate to={postAuthRedirect} replace />
+              authChecked && user ? (
+                <Navigate
+                  to={user.role === 'Admin' ? '/admin' : '/explore'}
+                  replace
+                />
               ) : (
                 <LoginPage onAuthenticate={handleAuthenticate} />
               )
             }
           />
-
           <Route
             path="/register"
             element={
-              user ? (
-                <Navigate to={postAuthRedirect} replace />
+              authChecked && user ? (
+                <Navigate to="/explore" replace />
               ) : (
                 <LoginPage onAuthenticate={handleAuthenticate} />
               )
             }
           />
-
-          <Route
-            path="/forgot-password"
-            element={
-              user ? (
-                <Navigate to={postAuthRedirect} replace />
-              ) : (
-                <LoginPage onAuthenticate={handleAuthenticate} />
-              )
-            }
-          />
-
-          <Route
-            path="/unauthorized"
-            element={<UnauthorizedPage user={user} />}
-          />
-
           <Route
             path="/admin/*"
             element={
-              <RequireAdmin user={user}>
+              <RequireAdmin user={user} checked={authChecked}>
                 <AdminDashboardPage user={user} />
               </RequireAdmin>
             }
           />
-
+          <Route
+            path="/unauthorized"
+            element={<UnauthorizedPage user={user} />}
+          />
           <Route
             path="*"
             element={<NotFoundPage isAuthenticated={Boolean(user)} />}
@@ -377,39 +315,34 @@ function AppContent() {
         </Routes>
       </div>
 
-      {/* Guest Sign-In Prompt */}
       {showSignInModal && (
         <div
           onClick={() => setShowSignInModal(false)}
           role="dialog"
           aria-modal="true"
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
         >
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 p-7 shadow-2xl text-center relative"
+            onClick={(event) => event.stopPropagation()}
+            className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 text-center shadow-2xl"
           >
             <button
               type="button"
               onClick={() => setShowSignInModal(false)}
               aria-label="Close modal"
-              className="absolute top-4 right-4 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+              className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" />
             </button>
-
-            <div className="w-12 h-12 rounded-xl bg-[#EEF4F9] text-[#0A2E52] flex items-center justify-center mx-auto mb-4">
-              <Bookmark className="w-6 h-6" />
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[#EEF4F9] text-[#0A2E52]">
+              <Bookmark className="h-6 w-6" />
             </div>
-
-            <h2 className="text-xl font-bold text-[#0A2E52] mb-2">
+            <h2 className="mb-2 text-xl font-bold text-[#0A2E52]">
               Sign in to save spots
             </h2>
-            <p className="text-sm text-slate-500 mb-6">
-              Create a free PasigSpot shortlist to bookmark destinations and
-              calculate entrance fees before your trip.
+            <p className="mb-6 text-sm text-slate-500">
+              Create an account to keep a personal list of tourist spots.
             </p>
-
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
@@ -417,29 +350,28 @@ function AppContent() {
                   setShowSignInModal(false);
                   navigate('/login');
                 }}
-                className="py-2.5 px-4 rounded-xl bg-[#0A2E52] hover:bg-[#07213C] text-white text-sm font-semibold transition-colors cursor-pointer"
+                className="rounded-xl bg-[#0A2E52] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#07213C]"
               >
-                Sign In
+                Sign in
               </button>
               <button
                 type="button"
                 onClick={() => setShowSignInModal(false)}
-                className="py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-sm font-medium transition-colors cursor-pointer"
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
               >
-                Maybe Later
+                Maybe later
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Remove Saved Spot Prompt (Explore, Saved Spots & Spot Details) */}
       <ConfirmModal
         isOpen={Boolean(spotToRemove)}
         title="Remove this saved spot?"
         description={
           spotToRemove
-            ? `${spotToRemove.name} will be removed from your shortlist. You can save it again anytime.`
+            ? `${spotToRemove.name} will be removed from your personal list.`
             : ''
         }
         confirmLabel="Remove spot"
@@ -448,11 +380,10 @@ function AppContent() {
         onCancel={() => setSpotToRemove(null)}
       />
 
-      {/* Sign Out Confirmation Prompt */}
       <ConfirmModal
         isOpen={showSignOutModal}
         title="Sign out of PasigSpot?"
-        description="You will need to sign in again to access your saved shortlist and posted reviews."
+        description="You will need to sign in again to access your saved spots."
         confirmLabel="Sign out"
         cancelLabel="Cancel"
         onConfirm={confirmSignOut}

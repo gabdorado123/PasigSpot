@@ -2,21 +2,26 @@ import { Link } from 'react-router-dom';
 import {
   Bookmark,
   MapPin,
-  Ship,
-  Bus,
   Clock,
   ArrowRight,
   Star,
 } from 'lucide-react';
 import SpotImage from './SpotImage';
-import { getSpotRatingSummary } from '../data/pasigReviewsData';
 
-export { SpotCardSkeleton } from './LoadingPrimitives';
-
-export default function SpotCard({ spot, isSaved, onToggleSave }) {
-  const isOpen = spot.status === 'Open';
-  const hasFerry = Number(spot.is_ferry_accessible) === 1;
-  const ratingSummary = getSpotRatingSummary(spot.spot_id);
+export default function SpotCard({
+  spot,
+  isSaved,
+  onToggleSave,
+  onRequestRemove,
+}) {
+  const statusClassName =
+    spot.status === 'Open'
+      ? 'bg-[#EBF5FF] text-[#1D5B96]'
+      : spot.status === 'Closed'
+        ? 'bg-red-50 text-red-600'
+        : 'bg-amber-50 text-amber-800';
+  const averageRating = Number(spot.average_rating) || 0;
+  const reviewCount = Number(spot.review_count) || 0;
 
   return (
     <article className="h-full bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden flex flex-col hover:shadow-md hover:border-slate-300/90 transition-all duration-200">
@@ -36,7 +41,11 @@ export default function SpotCard({ spot, isSaved, onToggleSave }) {
 
         <button
           type="button"
-          onClick={() => onToggleSave(spot.spot_id)}
+          onClick={() =>
+            isSaved
+              ? onRequestRemove?.(spot)
+              : onToggleSave(spot.spot_id, spot)
+          }
           aria-label={isSaved ? 'Remove from saved spots' : 'Save spot'}
           title={isSaved ? 'Saved to shortlist' : 'Save to shortlist'}
           className="absolute top-3.5 right-3.5 w-9 h-9 rounded-xl bg-white/95 border border-slate-200/70 flex items-center justify-center shadow-2xs hover:bg-white transition-colors cursor-pointer"
@@ -62,11 +71,7 @@ export default function SpotCard({ spot, isSaved, onToggleSave }) {
           </Link>
 
           <span
-            className={`shrink-0 px-2.5 py-0.5 rounded-md text-xs font-semibold ${
-              isOpen
-                ? 'bg-[#EBF5FF] text-[#1D5B96]'
-                : 'bg-red-50 text-red-600'
-            }`}
+            className={`shrink-0 px-2.5 py-0.5 rounded-md text-xs font-semibold ${statusClassName}`}
           >
             {spot.status}
           </span>
@@ -76,13 +81,13 @@ export default function SpotCard({ spot, isSaved, onToggleSave }) {
         <div className="flex items-center gap-1.5 text-xs sm:text-sm mb-3">
           <div
             className="inline-flex items-center gap-0.5"
-            aria-label={`${ratingSummary.average.toFixed(1)} out of 5 stars`}
+            aria-label={`${averageRating.toFixed(1)} out of 5 stars`}
           >
             {[1, 2, 3, 4, 5].map((star) => (
               <Star
                 key={star}
                 className={`w-3.5 h-3.5 ${
-                  star <= Math.round(ratingSummary.average)
+                star <= Math.round(averageRating)
                     ? 'text-amber-400 fill-amber-400'
                     : 'text-slate-200 fill-slate-200'
                 }`}
@@ -90,12 +95,11 @@ export default function SpotCard({ spot, isSaved, onToggleSave }) {
             ))}
           </div>
           <span className="font-bold text-[#0A2E52]">
-            {ratingSummary.average.toFixed(1)}
+            {averageRating.toFixed(1)}
           </span>
           <span className="text-slate-300">&bull;</span>
           <span className="text-slate-500">
-            {ratingSummary.count}{' '}
-            {ratingSummary.count === 1 ? 'review' : 'reviews'}
+            {reviewCount} {reviewCount === 1 ? 'review' : 'reviews'}
           </span>
         </div>
 
@@ -119,21 +123,6 @@ export default function SpotCard({ spot, isSaved, onToggleSave }) {
           )}
         </div>
 
-        {/* Primary Commuter Transit Tag */}
-        <div className="mb-5">
-          {hasFerry && spot.nearest_ferry_station ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-[#EEF4F9] text-[#0A2E52]">
-              <Ship className="w-3.5 h-3.5 text-[#1D5B96] shrink-0" />
-              Ferry: {spot.nearest_ferry_station}
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium bg-slate-100 text-slate-700">
-              <Bus className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              Jeepney / Tricycle Route
-            </span>
-          )}
-        </div>
-
         {/* Pinned Bottom Footer */}
         <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between gap-4">
           <div className="min-w-0">
@@ -142,7 +131,9 @@ export default function SpotCard({ spot, isSaved, onToggleSave }) {
             </p>
             <p className="text-base font-bold text-slate-900 truncate">
               {spot.entrance_fee_label ||
-                (Number(spot.entrance_fee) === 0
+                (spot.entrance_fee == null
+                  ? 'Not listed'
+                  : Number(spot.entrance_fee) === 0
                   ? 'Free'
                   : `₱${Number(spot.entrance_fee).toFixed(2)}`)}
             </p>

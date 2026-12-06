@@ -1,14 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, Ship, ChevronDown, X } from 'lucide-react';
-import SpotCard, { SpotCardSkeleton } from '../components/SpotCard';
+import { Search, ChevronDown, X } from 'lucide-react';
+import SpotCard from '../components/SpotCard';
 import PasigCityscapeBanner from '../components/PasigCityscapeBanner';
-import {
-  SkeletonBlock,
-  SlowConnectionNotice,
-  Spinner,
-} from '../components/LoadingPrimitives';
-import { usePasigSpotsQuery } from '../data/pasigSpotsStore';
+import { usePasigSpots } from '../data/pasigSpotsStore';
 
 const CATEGORIES = [
   'All',
@@ -18,8 +13,12 @@ const CATEGORIES = [
   'Religious',
 ];
 
-export default function ExplorePage({ savedIds = [], onToggleSave }) {
-  const { spots, isLoading, isSlowConnection, reload } = usePasigSpotsQuery();
+export default function ExplorePage({
+  savedIds = [],
+  onToggleSave,
+  onRequestRemove,
+}) {
+  const { spots, error } = usePasigSpots();
   const [searchParams] = useSearchParams();
   const initialCategory = searchParams.get('category');
 
@@ -29,7 +28,6 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
     CATEGORIES.includes(initialCategory) ? initialCategory : 'All'
   );
   const [feeFilter, setFeeFilter] = useState('All');
-  const [ferryOnly, setFerryOnly] = useState(false);
 
   useEffect(() => {
     const cat = searchParams.get('category');
@@ -43,8 +41,7 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
   const hasActiveFilters =
     Boolean(appliedQuery) ||
     selectedCategory !== 'All' ||
-    feeFilter !== 'All' ||
-    ferryOnly;
+    feeFilter !== 'All';
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -56,7 +53,6 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
     setAppliedQuery('');
     setSelectedCategory('All');
     setFeeFilter('All');
-    setFerryOnly(false);
   };
 
   const filteredSpots = spots.filter((spot) => {
@@ -66,23 +62,19 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
       spot.name.toLowerCase().includes(q) ||
       spot.barangay.toLowerCase().includes(q) ||
       spot.category.toLowerCase().includes(q) ||
-      (spot.description && spot.description.toLowerCase().includes(q)) ||
-      (spot.nearest_ferry_station &&
-        spot.nearest_ferry_station.toLowerCase().includes(q));
+      (spot.description && spot.description.toLowerCase().includes(q));
 
     const matchesCategory =
       selectedCategory === 'All' || spot.category === selectedCategory;
 
-    const feeValue = Number(spot.entrance_fee || 0);
-    const matchesFee =
+    const feeValue =
+      spot.entrance_fee == null ? null : Number(spot.entrance_fee);
+    const matchesBudget =
       feeFilter === 'All' ||
       (feeFilter === 'Free' && feeValue === 0) ||
-      (feeFilter === 'Paid' && feeValue > 0);
+      (feeFilter === 'Paid' && feeValue !== null && feeValue > 0);
 
-    const matchesFerry =
-      !ferryOnly || Number(spot.is_ferry_accessible) === 1;
-
-    return matchesQuery && matchesCategory && matchesFee && matchesFerry;
+    return matchesQuery && matchesCategory && matchesBudget;
   });
 
   return (
@@ -97,9 +89,9 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
           <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-bold text-[#0A2E52] tracking-tight mb-2">
             Explore Pasig Destinations
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 max-w-2xl mb-6">
-            Search parks, heritage sites, food strips, and parishes—complete with
-            operating hours, entrance fees, and ferry or jeepney directions.
+          <p className="mb-6 max-w-2xl text-sm text-slate-600 sm:text-base">
+            Search tourist spots by name or barangay, then compare categories,
+            entrance fees, operating hours, and descriptions.
           </p>
 
           <form
@@ -114,7 +106,7 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
                 setSearchInput(e.target.value);
                 setAppliedQuery(e.target.value);
               }}
-              placeholder="Search spot name, barangay, or ferry terminal (e.g., Kapitolyo, Pinagbuhatan)..."
+              placeholder="Search spot name, barangay, or category..."
               className="w-full px-3 py-2 text-sm text-slate-800 placeholder-slate-400 bg-transparent focus:outline-none"
             />
             {searchInput && (
@@ -140,11 +132,18 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
         </div>
       </section>
 
-      {/* Filters & Destination Grid */}
+      {/* Category and budget filters with destination results */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 pt-7">
-        {isSlowConnection && <SlowConnectionNotice onRetry={reload} />}
+        {error && (
+          <p
+            role="alert"
+            className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          >
+            {error}
+          </p>
+        )}
 
-        {/* Category Pills, Entrance Fee Dropdown & Ferry-Accessible Toggle */}
+        {/* Category and budget filters */}
         <div className="flex flex-wrap items-center justify-between gap-3.5 mb-7">
           <div className="flex flex-wrap items-center gap-2">
             {CATEGORIES.map((category) => {
@@ -165,48 +164,22 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
               );
             })}
 
-            {/* Entrance Fee Select */}
+            {/* Budget filter */}
             <div className="relative">
               <select
-                aria-label="Filter by entrance fee"
+                aria-label="Filter by budget"
                 value={feeFilter}
                 onChange={(e) => setFeeFilter(e.target.value)}
                 className="appearance-none bg-white border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg pl-3.5 pr-8 py-2 hover:bg-slate-50 focus:outline-none focus:border-[#0A2E52] cursor-pointer"
               >
-                <option value="All">Entrance Fee: All</option>
-                <option value="Free">Entrance Fee: Free</option>
-                <option value="Paid">Entrance Fee: Paid</option>
+                <option value="All">Budget: All</option>
+                <option value="Free">Budget: Free</option>
+                <option value="Paid">Budget: Paid</option>
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
             </div>
           </div>
 
-          {/* Ferry-Accessible Only Switch */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={ferryOnly}
-            onClick={() => setFerryOnly((prev) => !prev)}
-            className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-              ferryOnly
-                ? 'bg-[#EEF4F9] border-[#1D5B96]/40 text-[#0A2E52]'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <Ship className="w-4 h-4 text-[#1D5B96]" />
-            <span>Ferry-Accessible Only</span>
-            <span
-              className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center ${
-                ferryOnly ? 'bg-[#0A2E52]' : 'bg-slate-200'
-              }`}
-            >
-              <span
-                className={`w-3.5 h-3.5 rounded-full bg-white shadow-2xs transition-transform ${
-                  ferryOnly ? 'translate-x-3.5' : 'translate-x-0'
-                }`}
-              />
-            </span>
-          </button>
         </div>
 
         {/* Section Heading & Count */}
@@ -218,17 +191,10 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
                 : selectedCategory}
             </h2>
 
-            {isLoading ? (
-              <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-500">
-                <Spinner size="xs" label="Loading destinations" />
-                <SkeletonBlock className="h-3.5 w-10" />
-              </span>
-            ) : (
-              <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-semibold text-slate-600">
-                {filteredSpots.length}{' '}
-                {filteredSpots.length === 1 ? 'spot' : 'spots'}
-              </span>
-            )}
+            <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-semibold text-slate-600">
+              {filteredSpots.length}{' '}
+              {filteredSpots.length === 1 ? 'spot' : 'spots'}
+            </span>
           </div>
 
           {hasActiveFilters && (
@@ -242,18 +208,8 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
           )}
         </div>
 
-        {/* 2-Column Destination Cards Grid or Skeletons */}
-        {isLoading ? (
-          <div
-            aria-busy="true"
-            aria-label="Loading Pasig destinations"
-            className="grid grid-cols-1 lg:grid-cols-2 gap-6"
-          >
-            {[1, 2, 3, 4].map((item) => (
-              <SpotCardSkeleton key={item} />
-            ))}
-          </div>
-        ) : filteredSpots.length > 0 ? (
+        {/* 2-Column Destination Cards Grid */}
+        {filteredSpots.length > 0 ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {filteredSpots.map((spot) => (
               <SpotCard
@@ -261,6 +217,7 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
                 spot={spot}
                 isSaved={savedIds.includes(spot.spot_id)}
                 onToggleSave={onToggleSave}
+                onRequestRemove={onRequestRemove}
               />
             ))}
           </div>
@@ -270,7 +227,7 @@ export default function ExplorePage({ savedIds = [], onToggleSave }) {
               No matching Pasig destinations found
             </p>
             <p className="text-sm text-slate-500 mb-5">
-              Try clearing your search term or switching category and ferry filters.
+              Try clearing your search term or changing the category and budget filters.
             </p>
             <button
               type="button"

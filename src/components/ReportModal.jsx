@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Flag, X, Star, Image as ImageIcon } from 'lucide-react';
+import { Flag, X, Star } from 'lucide-react';
 import { submitReport } from '../data/pasigSpotsStore';
 import { useToast } from '../context/useToast';
 
@@ -7,16 +7,15 @@ const SPOT_INFO_CATEGORIES = [
   'Entrance Fee / Admission Policy',
   'Operating Hours / Schedule',
   'Temporarily Closed / Reopened Status',
-  'Commute Guide / Ferry & Jeepney Fare',
-  'Address / Contact Details',
+  'Barangay or Tourist Spot Details',
 ];
 
 const REVIEW_REPORT_REASONS = [
   'Spam or Promotional Content',
   'Inappropriate or Offensive Language',
-  'Inappropriate or Irrelevant Photo/Video',
-  'False or Misleading Commute/Fee Info',
+  'False or Misleading Information',
   'Harassment or Hate Speech',
+  'Other',
 ];
 
 export default function ReportModal({
@@ -64,7 +63,7 @@ export default function ReportModal({
 
   if (!isOpen || !spot) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (
@@ -78,34 +77,30 @@ export default function ReportModal({
       return;
     }
 
-    submitReport({
-      type: isReviewMode ? 'review' : 'spot_info',
-      spotId: spot.spot_id,
-      spotName: spot.name,
-      category: selectedCategory,
-      suggestedCorrection: isReviewMode ? '' : suggestedCorrection,
-      details,
-      reporterName:
-        (user?.full_name || user?.name || reporterName).trim() ||
-        'Pasig Visitor',
-      reviewId: isReviewMode ? review.id : null,
-      reviewAuthor: isReviewMode ? review.author : '',
-      reviewComment: isReviewMode ? review.comment : '',
-      reviewRating: isReviewMode ? review.rating : null,
-      reviewMediaCount:
-        isReviewMode && Array.isArray(review.media) ? review.media.length : 0,
-    });
+    try {
+      await submitReport({
+        type: isReviewMode ? 'review' : 'spot_info',
+        spotId: spot.spot_id,
+        category: selectedCategory,
+        suggestedCorrection: isReviewMode ? '' : suggestedCorrection,
+        details,
+        reporterName:
+          (user?.full_name || user?.name || reporterName).trim() ||
+          'Pasig Visitor',
+        reviewId: isReviewMode ? review.id : null,
+      });
 
-    showToast({
-      type: 'success',
-      title: isReviewMode
-        ? 'Review flagged for moderation'
-        : 'Outdated info reported',
-      message:
-        'Thank you! Pasig Tourism Admins can now review and act on your report.',
-    });
-
-    onClose();
+      showToast({
+        type: 'success',
+        title: isReviewMode
+          ? 'Review flagged for moderation'
+          : 'Outdated information reported',
+        message: 'Your report was sent to the PasigSpot administrator.',
+      });
+      onClose();
+    } catch (error) {
+      setValidationError(error.message);
+    }
   };
 
   return (
@@ -179,20 +174,17 @@ export default function ReportModal({
                   (No written comment)
                 </p>
               )}
-              {Array.isArray(review.media) && review.media.length > 0 && (
-                <p className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1D5B96]">
-                  <ImageIcon className="w-3.5 h-3.5" />
-                  Includes {review.media.length} attached media item
-                  {review.media.length > 1 ? 's' : ''}
-                </p>
-              )}
             </div>
           ) : (
             <div className="rounded-xl bg-[#F4F8FC] border border-[#DCE8F5] p-3.5 grid grid-cols-2 gap-3 text-xs">
               <div>
                 <span className="text-slate-400 block">Current Admission</span>
                 <span className="font-bold text-[#0A2E52]">
-                  {spot.entrance_fee_label || 'Free'}
+                  {spot.entrance_fee == null
+                    ? 'Not listed'
+                    : Number(spot.entrance_fee) > 0
+                      ? `₱${Number(spot.entrance_fee).toFixed(2)}`
+                      : 'Free'}
                 </span>
               </div>
               <div>
@@ -312,7 +304,9 @@ export default function ReportModal({
           )}
 
           {validationError && (
-            <p className="text-xs font-medium text-red-600">{validationError}</p>
+            <p role="alert" className="text-xs font-medium text-red-600">
+              {validationError}
+            </p>
           )}
 
           {/* Footer Actions */}

@@ -6,7 +6,7 @@ export default function PasigCityscapeBanner({ className = '' }) {
   if (!imgFailed) {
     return (
       <img
-        src="/pasig-cityscape-bg.png"
+        src="/images/pasig-cityscape-bg.png"
         alt=""
         aria-hidden="true"
         onError={() => setImgFailed(true)}
