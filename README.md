@@ -2,6 +2,14 @@
 
 PasigSpot is a tourist spot directory and bookmarking system for Pasig City. Visitors can search and filter spots, view details, save bookmarks, write reviews, and report inaccurate information. Administrators manage spot records, review user feedback, and process visitor reports.
 
+## Tech stack
+
+- **Frontend:** React 19, React Router 7, Tailwind CSS 4, Lucide React, and Vite 8.
+- **Backend:** Node.js with Express 5, serving the REST API and uploaded images.
+- **Database:** MariaDB/MySQL, accessed through `mysql2`; XAMPP is used for local development.
+- **Authentication:** Express sessions with HTTP-only cookies and `bcryptjs` password hashing.
+- **Tooling:** npm scripts, Vite, and Oxlint.
+
 ## Project structure
 
 - `src/api`, `src/components`, `src/context`, `src/data`, and `src/pages` separate frontend responsibilities.
