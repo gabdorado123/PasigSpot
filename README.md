@@ -2,6 +2,10 @@
 
 PasigSpot is a tourist spot directory and bookmarking system for Pasig City. Visitors can search and filter spots, view details, save bookmarks, write reviews, and report inaccurate information. Administrators manage spot records, review user feedback, and process visitor reports.
 
+## Technical Documentation
+- **https://github.com/gabdorado123/PasigSpot/blob/main/PasigSpot%20Technical%20Documentation.md**
+
+
 ## Tech stack
 
 - **Frontend:** React 19, React Router 7, Tailwind CSS 4, Lucide React, and Vite 8.
