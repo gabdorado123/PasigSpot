@@ -258,5 +258,5 @@ PasigSpot is currently **run locally** only (XAMPP + Node.js on a development co
 
 **E. Other supporting documents**
 
-- Project proposal: *PasigSpot: A Web-Based Tourist Spot Directory and Bookmarking System for Pasig City* (including the second update)
+- Project proposal: *PasigSpot: A Web-Based Tourist Spot Directory and Bookmarking System for Pasig City* (including the second update) https://github.com/gabdorado123/PasigSpot/blob/main/PasigSpot%20Proposal%20Updated.pdf
 - &#91;Video Link\]
